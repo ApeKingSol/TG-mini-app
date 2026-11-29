@@ -311,7 +311,6 @@ function createStartingUpgrades(): Upgrade[] {
 /** The plain-data half of a fresh save — shared by the store's own initial state and by
  * migrate() below, so a brand-new player and a wiped-on-migrate one can never drift apart. */
 function createInitialPlayerState(): PlayerState {
-  const user = getTelegramUser();
   return {
     scrap: ECONOMY.STARTING_SCRAP,
     neon: ECONOMY.STARTING_NEON,

@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 import { getLeagueForTier, type LeagueId } from '../../src/game/config/carTiers';

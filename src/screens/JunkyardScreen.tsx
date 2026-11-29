@@ -114,9 +114,6 @@ export function JunkyardScreen() {
       className="flex flex-col items-center gap-6 pt-8 text-center"
     >
       <div ref={tapAreaRef} className="relative flex items-center justify-center">
-        {/* Pulsating glow behind the pile, hinting this junk is worth something — sized and
-           intensified to match the bigger, brighter pile image above it. */}
-        <div className="pointer-events-none absolute h-44 w-44 animate-pulse rounded-full bg-cyan-500/30 blur-3xl" />
 
         <motion.button
           type="button"

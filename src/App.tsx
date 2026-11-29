@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ProfileAvatarButton } from './components/ProfileAvatarButton';
 import { AirdropEntryButton } from './components/AirdropEntryButton';
@@ -13,13 +13,31 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { BottomNav, type ScreenId } from './components/BottomNav';
 import { JunkyardScreen } from './screens/JunkyardScreen';
 import { GarageScreen } from './screens/GarageScreen';
-import { RaceScreen } from './screens/RaceScreen';
-import { ProfileScreen } from './screens/ProfileScreen';
-import { AirdropScreen } from './screens/AirdropScreen';
-import { ReferralsScreen } from './screens/ReferralsScreen';
-import { LeaderboardScreen } from './screens/LeaderboardScreen';
 import { trackAppOpened } from './utils/analytics';
 import { useGameStore } from './game/store/GameStore';
+
+// Everything except the two screens a player lands on (Garage, Scrapyard) is split into its
+// own chunk so the first paint inside Telegram's WebView parses far less JS. They're all
+// prefetched right after the app mounts (see the effect in App), so by the time a player taps
+// through, the chunk is almost always already there and Suspense never shows its fallback.
+const loadRaceScreen = () => import('./screens/RaceScreen');
+const loadProfileScreen = () => import('./screens/ProfileScreen');
+const loadAirdropScreen = () => import('./screens/AirdropScreen');
+const loadReferralsScreen = () => import('./screens/ReferralsScreen');
+const loadLeaderboardScreen = () => import('./screens/LeaderboardScreen');
+const RaceScreen = lazy(() => loadRaceScreen().then((m) => ({ default: m.RaceScreen })));
+const ProfileScreen = lazy(() => loadProfileScreen().then((m) => ({ default: m.ProfileScreen })));
+const AirdropScreen = lazy(() => loadAirdropScreen().then((m) => ({ default: m.AirdropScreen })));
+const ReferralsScreen = lazy(() => loadReferralsScreen().then((m) => ({ default: m.ReferralsScreen })));
+const LeaderboardScreen = lazy(() => loadLeaderboardScreen().then((m) => ({ default: m.LeaderboardScreen })));
+
+function prefetchSecondaryScreens() {
+  for (const load of [loadRaceScreen, loadProfileScreen, loadAirdropScreen, loadReferralsScreen, loadLeaderboardScreen]) {
+    load().catch(() => {
+      // A failed prefetch is harmless — React.lazy retries the import when the screen opens.
+    });
+  }
+}
 
 function App() {
   // Drives passive Scrap generation in the background; store stays a pure state container.
@@ -46,10 +64,14 @@ function App() {
 
   useEffect(() => {
     trackAppOpened();
-    
+    const prefetchTimer = window.setTimeout(prefetchSecondaryScreens, 1500);
+
     const handleOpenLeaderboard = () => setActiveOverlay('leaderboard');
     window.addEventListener('openLeaderboard', handleOpenLeaderboard);
-    return () => window.removeEventListener('openLeaderboard', handleOpenLeaderboard);
+    return () => {
+      window.clearTimeout(prefetchTimer);
+      window.removeEventListener('openLeaderboard', handleOpenLeaderboard);
+    };
   }, []);
 
   const handleTutorialComplete = () => {
@@ -91,7 +113,7 @@ function App() {
              DOM order or sibling filters. */}
           <AirdropEntryButton onClick={() => setActiveOverlay('airdrop')} />
           <ProfileAvatarButton photoUrl={userPhotoUrl} onClick={() => setActiveOverlay('profile')} />
-          <h1 className="font-display text-2xl font-bold tracking-wide text-neon-cyan drop-shadow-[0_0_4px_rgba(0,240,255,0.85)]">
+          <h1 className="font-display text-2xl font-bold tracking-wide text-neon-cyan">
             Cyber-Garage
           </h1>
           {userFirstName && (
@@ -106,6 +128,7 @@ function App() {
         <CurrencyBar />
 
         <main className="mt-6">
+          <Suspense fallback={<ScreenLoading />}>
           <AnimatePresence mode="wait">
             {activeOverlay === 'profile' ? (
               <ProfileScreen key="profile" onBack={() => setActiveOverlay(null)} onReplayTutorial={() => { setActiveOverlay(null); setForceTutorialOpen(true); }} />
@@ -123,6 +146,7 @@ function App() {
               </>
             )}
           </AnimatePresence>
+          </Suspense>
         </main>
       </div>
 
@@ -136,6 +160,16 @@ function App() {
   );
 }
 
+/** Suspense fallback for a lazily-loaded screen whose chunk hasn't arrived yet — rare, since
+ * App prefetches them all shortly after mount. */
+function ScreenLoading() {
+  return (
+    <div className="flex justify-center py-16">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-neutral-600 border-t-transparent" />
+    </div>
+  );
+}
+
 /** Shown in place of the entire app — no Header, no BottomNav, no screens — until
  * useCloudSync's very first pull attempt has settled (or immediately outside Telegram, where
  * there's nothing to sync). See App()'s isInitialized check above for why this exists: it's the
@@ -145,12 +179,12 @@ function App() {
 function UplinkingScreen() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-cyber-grid px-6 text-center">
-      <div className="h-10 w-10 animate-spin rounded-full border-2 border-neon-cyan border-t-transparent shadow-[0_0_20px_rgba(0,240,255,0.5)]" />
-      <p className="font-display text-sm font-bold uppercase tracking-[0.3em] text-neon-cyan drop-shadow-[0_0_10px_rgba(0,240,255,0.6)]">
-        Uplinking...
+      <div className="h-10 w-10 animate-spin rounded-full border-2 border-neon-cyan border-t-transparent" />
+      <p className="font-display text-sm font-semibold tracking-[0.2em] text-neon-cyan">
+        UPLINKING
       </p>
-      <p className="font-mono text-[10px] uppercase tracking-widest text-neutral-600">
-        Syncing with the Grid
+      <p className="font-mono text-xs text-neutral-500">
+        Syncing your garage
       </p>
     </div>
   );

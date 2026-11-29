@@ -111,16 +111,19 @@ export function ShopModal({ onClose }: ShopModalProps) {
     const megaLanded =
       megaBoostEndsAt !== null && (megaBefore === null || megaBoostEndsAt > megaBefore);
     const neonLanded = neonBefore !== null && neon > neonBefore;
-    const landed = pendingItemRef.current === 'mega_overclock_72h' ? megaLanded : 
-                   pendingItemRef.current?.startsWith('buy_neon') ? neonLanded : boostLanded;
+    const pendingItem: string = pendingItemRef.current;
+    const isMega = pendingItem === 'mega_overclock_72h';
+    const isNeon = pendingItem.startsWith('buy_neon');
+    const landed = isMega ? megaLanded : isNeon ? neonLanded : boostLanded;
     if (landed) {
-      const wasMega = pendingItemRef.current === 'mega_overclock_72h';
       setIsConfirmingPayment(false);
       pendingItemRef.current = null;
       showMessage(
-        wasMega
-          ? 'Mega Overclock activated — 72h of triple Scrap and an extended AFK cap!'
-          : pendingItemRef.current?.startsWith('buy_neon') ? 'NEON purchase successful!' : 'Overclock activated — the Auto-Mechanic is on the clock!',
+        isMega
+          ? 'Mega Overclock active — 72h of triple Scrap and a longer AFK cap'
+          : isNeon
+            ? 'NEON added to your balance'
+            : 'Overclock active — the Auto-Mechanic is on the clock',
         'success',
       );
     }
@@ -220,7 +223,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
         className="panel-cut max-h-[85vh] w-full max-w-sm overflow-y-auto border border-neon-cyan/50 bg-bg-panel p-4 pb-12 text-left shadow-lg scrollbar-hide"
       >
         <div className="mb-3 flex items-center justify-between">
-          <p className="font-display text-sm font-bold uppercase tracking-widest text-neon-cyan">
+          <p className="font-display text-sm font-bold uppercase tracking-wider text-neon-cyan">
             Shop
           </p>
           <button
@@ -235,13 +238,13 @@ export function ShopModal({ onClose }: ShopModalProps) {
         <div
           className={`rounded-xl border p-4 ${
             boostActive
-              ? 'border-amber bg-amber/10 shadow-[0_0_20px_rgba(255,149,0,0.25)]'
+              ? 'border-amber bg-amber/10'
               : 'border-neutral-800 bg-black/20'
           }`}
         >
           <div className="flex items-center gap-1.5 text-amber">
             <Rocket className="h-4 w-4" strokeWidth={2} />
-            <p className="font-display text-xs font-bold uppercase tracking-widest">
+            <p className="font-display text-xs font-bold uppercase tracking-wider">
               1 Day Boost
             </p>
           </div>
@@ -264,7 +267,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
             disabled={purchaseDisabled}
             whileHover={!purchaseDisabled ? { scale: 1.02 } : undefined}
             whileTap={!purchaseDisabled ? { scale: 0.97 } : undefined}
-            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-amber bg-amber/10 py-2.5 font-display text-sm font-black uppercase tracking-widest text-amber shadow-[0_0_16px_rgba(255,149,0,0.3)] transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-amber bg-amber/10 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-amber transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPurchasing || (isConfirmingPayment && pendingItemRef.current === 'overclock_24h') ? (
               <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
@@ -284,21 +287,21 @@ export function ShopModal({ onClose }: ShopModalProps) {
         <div
           className={`mt-3 rounded-xl border p-4 ${
             megaActive
-              ? 'border-amber bg-amber/10 shadow-[0_0_20px_rgba(255,149,0,0.35)]'
+              ? 'border-amber bg-amber/10'
               : 'border-neutral-800 bg-black/20'
           }`}
         >
           <div className="flex items-center gap-1.5 text-amber">
             <Zap className="h-4 w-4" strokeWidth={2} fill="currentColor" />
-            <p className="font-display text-xs font-bold uppercase tracking-widest">
+            <p className="font-display text-xs font-bold uppercase tracking-wider">
               3 Days Boost
             </p>
-            <span className="rounded-full border border-amber px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-widest text-amber">
+            <span className="rounded-full border border-amber px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-amber">
               Premium
             </span>
           </div>
           <p className="mt-1.5 text-xs text-neutral-400">
-            The ultimate progression hack! Enjoy 72 hours of 3X Scrap production, infinite Energy, increased critical merge chances, AND a massive 72-hour AFK cap!
+            72 hours of 3× Scrap production, unlimited Energy, a higher critical merge chance and a 72-hour AFK cap
           </p>
 
           {megaActive && (
@@ -316,7 +319,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
             disabled={purchaseDisabled}
             whileHover={!purchaseDisabled ? { scale: 1.02 } : undefined}
             whileTap={!purchaseDisabled ? { scale: 0.97 } : undefined}
-            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-amber bg-amber/10 py-2.5 font-display text-sm font-black uppercase tracking-widest text-amber shadow-[0_0_16px_rgba(255,149,0,0.3)] transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 border-amber bg-amber/10 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-amber transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPurchasing ||
             (isConfirmingPayment && pendingItemRef.current === 'mega_overclock_72h') ? (
@@ -338,7 +341,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
         <div className="mt-4">
           <div className="flex items-center gap-1.5 text-neon-cyan">
             <Sparkles className="h-4 w-4" strokeWidth={2} />
-            <p className="font-display text-xs font-bold uppercase tracking-widest">
+            <p className="font-display text-xs font-bold uppercase tracking-wider">
               Buy NEON
             </p>
           </div>
@@ -380,7 +383,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
         <div className="mt-4">
           <div className="flex items-center gap-1.5 text-neon-magenta">
             <ArrowRightLeft className="h-3.5 w-3.5" strokeWidth={2} />
-            <p className="font-display text-xs font-bold uppercase tracking-widest">
+            <p className="font-display text-xs font-bold uppercase tracking-wider">
               Exchange — NEON to Scrap
             </p>
           </div>
@@ -426,7 +429,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className={`mt-3 text-center text-xs font-bold uppercase tracking-widest ${
+              className={`mt-3 text-center text-xs font-bold uppercase tracking-wider ${
                 message.variant === 'success' ? 'text-toxic-green' : 'text-danger-red'
               }`}
             >

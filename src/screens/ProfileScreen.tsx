@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { TonConnectButton, useTonAddress, useTonConnectUI } from '@tonconnect/ui-react';
+import {
+  TonConnectButton,
+  TonConnectUIProvider,
+  useTonAddress,
+  useTonConnectUI,
+} from '@tonconnect/ui-react';
 import {
   ArrowLeft,
   ArrowUpFromLine,
@@ -18,7 +23,7 @@ interface ProfileScreenProps {
 }
 
 const WITHDRAW_LOCKED_MESSAGE =
-  'Withdrawals of $NEON will unlock after the official TGE (Token Generation Event). Stack your NEON now!';
+  '$NEON withdrawals open after the TGE (Token Generation Event). Until then, NEON stays in your garage balance.';
 
 function formatTimestamp(timestamp: number): string {
   return new Date(timestamp).toLocaleString(undefined, {
@@ -40,7 +45,28 @@ function truncateAddress(address: string): string {
  * "Device Sync" diagnostic panel or manual "Sync Now" control here anymore — that level of
  * detail (local vs. server Scrap, last pull/push timestamps) was too technical for end users and
  * had no actionable button for them to press anyway. */
-export function ProfileScreen({ onBack, onReplayTutorial }: ProfileScreenProps & { onReplayTutorial?: () => void }) {
+type ProfileScreenAllProps = ProfileScreenProps & { onReplayTutorial?: () => void };
+
+// Served from public/, so this resolves to <site origin>/tonconnect-manifest.json in every
+// environment (local dev, Netlify) without hardcoding a domain here — see that file's own
+// comment for what needs to stay in sync with it (name, icon, and above all the "url" field,
+// which must match wherever this is actually deployed for wallets to trust the connection).
+const TON_CONNECT_MANIFEST_URL = `${window.location.origin}/tonconnect-manifest.json`;
+
+/** The provider lives here rather than around the whole app in main.tsx: this is the only
+ * screen that touches TonConnect, and keeping it here lets the ~half of the bundle that is the
+ * TonConnect SDK + UI load in this screen's lazy chunk instead of on first paint. Re-mounting
+ * the provider every time Profile opens is safe — @tonconnect/ui-react keeps one module-level
+ * TonConnectUI instance and hands the same one back on every mount. */
+export function ProfileScreen(props: ProfileScreenAllProps) {
+  return (
+    <TonConnectUIProvider manifestUrl={TON_CONNECT_MANIFEST_URL}>
+      <ProfileScreenContent {...props} />
+    </TonConnectUIProvider>
+  );
+}
+
+function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProps) {
   const neon = useGameStore((state) => state.neon);
   const neonHistory = useGameStore((state) => state.neonHistory);
   const storeWalletAddress = useGameStore((state) => state.walletAddress);
@@ -126,10 +152,10 @@ export function ProfileScreen({ onBack, onReplayTutorial }: ProfileScreenProps &
       </div>
 
       <div className="rounded-xl border border-neon-magenta/40 bg-neon-magenta/10 p-4 text-center">
-        <p className="text-xs uppercase tracking-widest text-neon-magenta/80">
+        <p className="text-xs uppercase tracking-wider text-neon-magenta/80">
           Syndicate Balance
         </p>
-        <p className="mt-1 font-display text-3xl font-bold tabular-nums text-neon-magenta drop-shadow-[0_0_10px_rgba(255,46,230,0.5)]">
+        <p className="mt-1 font-display text-3xl font-bold tabular-nums text-neon-magenta">
           {neon} NEON
         </p>
       </div>
@@ -153,7 +179,7 @@ export function ProfileScreen({ onBack, onReplayTutorial }: ProfileScreenProps &
                 <button
                   type="button"
                   onClick={handleDisconnect}
-                  className="text-[9px] uppercase tracking-widest text-neutral-600 underline decoration-dotted underline-offset-2 hover:text-neutral-400"
+                  className="text-[9px] uppercase tracking-wider text-neutral-600 underline decoration-dotted underline-offset-2 hover:text-neutral-400"
                 >
                   Disconnect
                 </button>
@@ -182,7 +208,7 @@ export function ProfileScreen({ onBack, onReplayTutorial }: ProfileScreenProps &
       </AnimatePresence>
 
       <div>
-        <p className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-widest text-neutral-500">
+        <p className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wider text-neutral-500">
           <Clock className="h-3.5 w-3.5" strokeWidth={2} />
           History
         </p>
@@ -222,7 +248,7 @@ export function ProfileScreen({ onBack, onReplayTutorial }: ProfileScreenProps &
                 onClick={() => setIsHistoryExpanded((expanded) => !expanded)}
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.97 }}
-                className="panel-cut-sm border border-neon-cyan/40 bg-neon-cyan/10 px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-neon-cyan shadow-[0_0_18px_rgba(0,245,255,0.14)] transition-colors hover:border-neon-magenta/60 hover:bg-neon-magenta/10 hover:text-neon-magenta"
+                className="panel-cut-sm border border-neon-cyan/40 bg-neon-cyan/10 px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-neon-cyan transition-colors hover:border-neon-magenta/60 hover:bg-neon-magenta/10 hover:text-neon-magenta"
               >
                 {isHistoryExpanded ? 'HIDE ▲' : 'SHOW ALL ▼'}
               </motion.button>
@@ -265,7 +291,7 @@ function AdminPanel() {
 
   return (
     <div className="rounded-xl border-2 border-danger-red/50 bg-danger-red/5 p-4">
-      <p className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-widest text-danger-red">
+      <p className="flex items-center gap-1.5 font-display text-xs font-medium text-danger-red">
         <ShieldAlert className="h-3.5 w-3.5" strokeWidth={2} />
         Admin Panel
       </p>
@@ -343,7 +369,7 @@ function LockedActionButton({ icon: Icon, label, onClick }: LockedActionButtonPr
     >
       <Icon className="h-6 w-6 text-neutral-400" strokeWidth={1.75} />
       <p className="text-xs font-bold uppercase tracking-wide text-neutral-400">{label}</p>
-      <span className="flex items-center gap-1 rounded-full border border-neutral-700 bg-black/40 px-2 py-0.5 text-[10px] uppercase tracking-widest text-neutral-500">
+      <span className="flex items-center gap-1 rounded-full border border-neutral-700 bg-black/40 px-2 py-0.5 text-[10px] uppercase tracking-wider text-neutral-500">
         <Lock className="h-3 w-3" strokeWidth={2} />
         Soon
       </span>

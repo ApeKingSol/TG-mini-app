@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData, type VerifiedTelegramUser } from './_shared/verifyInitData';
 

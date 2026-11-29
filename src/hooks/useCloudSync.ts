@@ -20,11 +20,19 @@ const SYNC_ENDPOINT = '/api/sync';
  * this is what bounds how far "Local Scrap" can drift from "Server saw" between polls, which
  * is otherwise inherent to a polling architecture (no backend push to the *other* device
  * exists here, only each device periodically asking "anything new?"). */
-const PUSH_INTERVAL_MS = 2_000;
+// 10s, not the original 2s: every *significant* action already pushes instantly (see
+// SIGNIFICANT_KEYS below) and backgrounding pushes via sendBeacon, so this timer only covers
+// idle Scrap drift — which applyOfflineProgress() recomputes from `lastSaved` on the next
+// launch anyway. 2s meant ~1 function call/sec per open player on Netlify for no real gain.
+const PUSH_INTERVAL_MS = 10_000;
 /** How often an already-open device re-checks the backend for a newer save pushed by
  * another device — without this, a device that was opened once and left sitting would
  * never notice progress made elsewhere until it was closed and reopened. */
-const PULL_INTERVAL_MS = 2_000;
+// 15s: only matters for the rare "same account open on two devices at once" case, and
+// returning to the foreground already triggers an immediate pull (handleVisibilityChange).
+const PULL_INTERVAL_MS = 15_000;
+/** Retry cadence for the very first pull only (and the tick the periodic pull rides on). */
+const INITIAL_PULL_RETRY_MS = 2_000;
 
 /** Fields whose change means something actually *happened* (a purchase, a merge, a trade-
  * in, a race result, ...) as opposed to just idle ticking (`scrap`/`energy` drifting up
@@ -232,9 +240,12 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
                 console.warn('Error fetching Supabase profile:', error);
               }
               if (!data && !error) {
-                await supabase.from('profiles').upsert({ id: userId, syndicate_id: null }, { onConflict: 'id' }).catch((e) => {
-                  console.warn('Profile creation failed:', e);
-                });
+                const { error: upsertError } = await supabase
+                  .from('profiles')
+                  .upsert({ id: userId, syndicate_id: null }, { onConflict: 'id' });
+                if (upsertError) {
+                  console.warn('Profile creation failed:', upsertError);
+                }
               }
               return data?.syndicate_id || null;
             }
@@ -346,7 +357,19 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
     pullRemote();
 
     const pushIntervalId = window.setInterval(() => pushIfChanged(false), PUSH_INTERVAL_MS);
-    const pullIntervalId = window.setInterval(pullRemote, PULL_INTERVAL_MS);
+    // Until the first pull has landed, retry fast (every tick) — that pull is what unlocks
+    // pushing at all, see hasPulledInitialStateRef. After that, poll every PULL_INTERVAL_MS,
+    // and not at all while backgrounded: visibilitychange below pulls immediately on return.
+    let lastPeriodicPullAt = Date.now();
+    const pullIntervalId = window.setInterval(() => {
+      if (isPullingRef.current) return;
+      if (hasPulledInitialStateRef.current) {
+        if (document.visibilityState === 'hidden') return;
+        if (Date.now() - lastPeriodicPullAt < PULL_INTERVAL_MS) return;
+      }
+      lastPeriodicPullAt = Date.now();
+      pullRemote();
+    }, INITIAL_PULL_RETRY_MS);
 
     // Reacts to real actions (a purchase, a merge, a trade-in, a race result, ...) the
     // instant they happen, via the reliable (sendBeacon) push — rather than only ever

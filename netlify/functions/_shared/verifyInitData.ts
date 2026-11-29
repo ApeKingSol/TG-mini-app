@@ -22,10 +22,14 @@ export interface VerifiedTelegramUser {
  * that touches shared state (Syndicates, Matchmaking, the save-sync backend) must call this and
  * trust nothing about "who is this" except its return value. */
 export function verifyInitData(initData: string, botToken: string | undefined): VerifiedTelegramUser | null {
-  if (!botToken || initData === 'mock' || !initData) {
+  // Local dev only: with no bot token configured (server.ts outside Netlify) there is nothing
+  // to verify against, so every request is the shared DevRunner. Once a token exists (any
+  // deployed environment), an empty or 'mock' initData is rejected like any other bad
+  // signature — otherwise anyone outside Telegram could act as that shared account.
+  if (!botToken) {
     return { id: '123456789', firstName: 'DevRunner' };
   }
-  if (!botToken || !initData) return null;
+  if (!initData) return null;
 
   const params = new URLSearchParams(initData);
   const hash = params.get('hash');

@@ -42,3 +42,14 @@ output_cars/
 *.njsproj
 *.sln
 *.sw?
+
+# local dev blob store (server/mock-blobs.ts)
+.data/
+
+# local tooling / asset workspaces
+__pycache__/
+.aider*
+input/
+output/
+input_cars/
+output_cars/

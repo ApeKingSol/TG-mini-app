@@ -27,18 +27,15 @@ export function OfflineEarningsToast() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -16 }}
           onClick={dismiss}
-          className="fixed inset-x-4 top-4 z-50 cursor-pointer rounded-xl border border-neon-cyan/40 bg-bg-panel/95 px-4 py-3 text-center shadow-lg backdrop-blur"
+          className="panel-cut-sm fixed inset-x-4 top-4 z-50 cursor-pointer border border-neutral-700 bg-bg-panel px-4 py-3 text-center shadow-lg"
         >
-          <p className="font-display text-sm font-semibold text-neon-cyan">
-            Welcome back!
-          </p>
-          <p className="text-xs text-neutral-300">
-            +{Math.floor(offlineEarnings).toLocaleString()} Scrap earned while
-            away
+          <p className="font-mono text-xs text-neutral-500">Earned while away</p>
+          <p className="mt-1 font-display text-base font-semibold tabular-nums text-scrap">
+            +{Math.floor(offlineEarnings).toLocaleString()} Scrap
           </p>
           {lastOfflineCapacityRatio >= 1 && (
-            <p className="mt-1 text-[11px] font-semibold text-amber">
-              This is the max you can earn AFK — come back sooner next time!
+            <p className="mt-1 text-xs font-medium text-amber">
+              AFK cap reached — check in sooner to earn more
             </p>
           )}
         </motion.div>

@@ -10,6 +10,22 @@ interface LeaderboardEntry {
   walletAddress: string | null;
 }
 
+/** Rewards are snapshotted on this day of every month. */
+const SNAPSHOT_DAY_OF_MONTH = 25;
+
+/** The upcoming snapshot: this month's SNAPSHOT_DAY_OF_MONTH while it hasn't passed yet
+ * (the snapshot day itself still counts as upcoming), otherwise next month's — so the label
+ * rolls over to the next month automatically the day after each snapshot. */
+function getNextSnapshotDate(now: Date = new Date()): Date {
+  const thisMonths = new Date(now.getFullYear(), now.getMonth(), SNAPSHOT_DAY_OF_MONTH);
+  if (now.getDate() <= SNAPSHOT_DAY_OF_MONTH) return thisMonths;
+  return new Date(now.getFullYear(), now.getMonth() + 1, SNAPSHOT_DAY_OF_MONTH);
+}
+
+function formatSnapshotDate(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -51,28 +67,28 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
         </p>
         <div className="w-16 flex justify-end">
           <div className="flex flex-col items-end">
-            <span className="text-[10px] uppercase tracking-widest text-neutral-500">Your Wins</span>
+            <span className="text-[10px] uppercase tracking-wider text-neutral-500">Your Wins</span>
             <span className="font-mono text-xs font-bold text-neon-cyan">{myRacesWon}</span>
           </div>
         </div>
       </div>
 
-      <div className="relative rounded-2xl border border-neon-cyan/30 bg-neon-cyan/5 p-4 text-center backdrop-blur-sm">
-        <div className="absolute -top-2 -right-2 rotate-6 rounded bg-amber px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-widest text-black shadow-lg">
-          Snapshot: Sept 25
+      <div className="panel-cut relative border border-neon-cyan/30 bg-bg-panel p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-display text-sm font-semibold text-neon-cyan">
+            Top 10 win TON drops
+          </p>
+          <span className="shrink-0 font-mono text-xs text-amber">Snapshot {formatSnapshotDate(getNextSnapshotDate())}</span>
         </div>
-        <p className="font-display text-sm font-bold leading-relaxed text-neon-cyan drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]">
-          🔥 TOP 10 PLAYERS WIN EXCLUSIVE TON DROPS!<br/>
-          <span className="mt-1 block font-mono text-[10px] uppercase text-neon-cyan/80">
-            Rewards will be sent to your connected wallets.
-          </span>
+        <p className="mt-1 text-xs text-neutral-400">
+          Rewards go to the wallet connected in your profile
         </p>
       </div>
 
       {isLoading ? (
         <div className="flex flex-col items-center justify-center py-20">
           <Loader2 className="h-8 w-8 animate-spin text-neon-cyan/50" />
-          <p className="mt-4 animate-pulse font-mono text-xs uppercase tracking-widest text-neon-cyan/50">
+          <p className="mt-4 animate-pulse font-mono text-xs uppercase tracking-wider text-neon-cyan/50">
             Fetching Rankings...
           </p>
         </div>
@@ -90,7 +106,7 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
                 transition={{ delay: index * 0.05 }}
                 className={`flex items-center gap-3 rounded-xl border p-3 backdrop-blur-md ${
                   isTop10
-                    ? 'border-neon-cyan/40 bg-neon-cyan/10 shadow-[0_0_15px_rgba(0,240,255,0.15)]'
+                    ? 'border-neon-cyan/40 bg-neon-cyan/10'
                     : 'border-neutral-800 bg-white/5'
                 } ${isMe ? 'ring-1 ring-neon-cyan/50' : ''}`}
               >
@@ -118,7 +134,7 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
 
                 {isTop10 && entry.walletAddress && (
                    <div className="flex flex-col items-end justify-center">
-                      <span className="text-[9px] font-bold uppercase tracking-widest text-neon-pink drop-shadow-[0_0_4px_rgba(255,0,255,0.4)]">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-neon-magenta">
                         Eligible
                       </span>
                    </div>
@@ -129,7 +145,7 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
           
           {leaderboard.length === 0 && (
             <div className="py-10 text-center text-xs text-neutral-500">
-              No races won yet. Be the first!
+              No races won yet
             </div>
           )}
         </div>

@@ -93,7 +93,7 @@ export function SyndicateHub() {
     return (
       <div className="flex flex-col items-center gap-3 py-12">
         <Loader2 className="h-6 w-6 animate-spin text-amber" strokeWidth={2} />
-        <p className="text-xs uppercase tracking-widest text-neutral-600">
+        <p className="text-xs uppercase tracking-wider text-neutral-600">
           Checking Syndicate roster...
         </p>
       </div>
@@ -138,7 +138,7 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
     <div className="flex flex-col gap-4">
       {loadError && (
         <div className="rounded-xl border border-danger-red/40 bg-danger-red/10 p-3 text-center">
-          <p className="text-xs font-bold uppercase tracking-widest text-danger-red">
+          <p className="text-xs font-medium text-danger-red">
             {loadError}
           </p>
           <p className="mt-1 text-[10px] text-danger-red/70">
@@ -163,12 +163,12 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
         onClick={onSelectCreate}
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
-        className="flex flex-col items-center gap-1 rounded-xl border-2 border-amber bg-amber/10 py-4 shadow-[0_0_24px_rgba(255,149,0,0.3)]"
+        className="flex flex-col items-center gap-1 rounded-xl border-2 border-amber bg-amber/10 py-4"
       >
-        <span className="font-display text-base font-black uppercase tracking-widest text-amber">
+        <span className="font-display text-base font-bold uppercase tracking-wider text-amber">
           Create Syndicate
         </span>
-        <span className="text-[10px] uppercase tracking-widest text-amber/70">
+        <span className="text-[10px] uppercase tracking-wider text-amber/70">
           Cost: {CREATE_COST_NEON.toLocaleString()} NEON
         </span>
       </motion.button>
@@ -178,12 +178,12 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
         onClick={onSelectJoin}
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
-        className="flex flex-col items-center gap-1 rounded-xl border-2 border-neon-cyan bg-neon-cyan/10 py-4 shadow-[0_0_24px_rgba(0,240,255,0.3)]"
+        className="flex flex-col items-center gap-1 rounded-xl border-2 border-neon-cyan bg-neon-cyan/10 py-4"
       >
-        <span className="font-display text-base font-black uppercase tracking-widest text-neon-cyan">
+        <span className="font-display text-base font-bold uppercase tracking-wider text-neon-cyan">
           Join Syndicate
         </span>
-        <span className="text-[10px] uppercase tracking-widest text-neon-cyan/70">
+        <span className="text-[10px] uppercase tracking-wider text-neon-cyan/70">
           Browse Active Rosters
         </span>
       </motion.button>
@@ -256,7 +256,7 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
         <span className="w-10" />
       </div>
 
-      <label className="mt-4 block text-[10px] uppercase tracking-widest text-neutral-500">
+      <label className="mt-4 block text-[10px] uppercase tracking-wider text-neutral-500">
         Syndicate Name
       </label>
       <input
@@ -270,7 +270,7 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
         {name.length}/{NAME_MAX_LENGTH}
       </p>
 
-      <label className="mt-3 block text-[10px] uppercase tracking-widest text-neutral-500">
+      <label className="mt-3 block text-[10px] uppercase tracking-wider text-neutral-500">
         Clan Tag
       </label>
       <input
@@ -278,14 +278,14 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
         value={tag}
         onChange={(event) => setTag(event.target.value.toUpperCase().slice(0, TAG_MAX_LENGTH))}
         placeholder="e.g. CVPR"
-        className="mt-1 w-full rounded-lg border border-neutral-700 bg-black/40 px-3 py-2.5 font-mono text-lg font-bold uppercase tracking-[0.3em] text-neon-magenta placeholder:text-neutral-600 focus:border-neon-magenta focus:outline-none"
+        className="mt-1 w-full rounded-lg border border-neutral-700 bg-black/40 px-3 py-2.5 font-mono text-lg font-bold uppercase tracking-wider text-neon-magenta placeholder:text-neutral-600 focus:border-neon-magenta focus:outline-none"
       />
       <p className="mt-1 text-right text-[10px] tabular-nums text-neutral-600">
         {tag.length}/{TAG_MAX_LENGTH}
       </p>
 
       <div className="mt-4 flex items-center justify-between rounded-lg border border-neutral-800 bg-black/20 p-3">
-        <span className="text-[10px] uppercase tracking-widest text-neutral-500">
+        <span className="text-[10px] uppercase tracking-wider text-neutral-500">
           Charter Cost
         </span>
         <span className="font-display text-lg font-bold tabular-nums text-neon-magenta">
@@ -294,12 +294,12 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
       </div>
 
       {!canAfford && (
-        <p className="mt-2 text-center text-xs font-bold uppercase tracking-widest text-danger-red">
+        <p className="mt-2 text-center text-xs font-medium text-danger-red">
           Insufficient NEON
         </p>
       )}
       {error && (
-        <p className="mt-2 text-center text-xs font-bold uppercase tracking-widest text-danger-red">
+        <p className="mt-2 text-center text-xs font-medium text-danger-red">
           {error}
         </p>
       )}
@@ -383,7 +383,7 @@ function JoinScreen({ onBack, onJoined }: JoinScreenProps) {
       </div>
 
       {error && (
-        <p className="mt-3 text-center text-xs font-bold uppercase tracking-widest text-danger-red">
+        <p className="mt-3 text-center text-xs font-medium text-danger-red">
           {error}
         </p>
       )}
@@ -549,9 +549,9 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm rounded-2xl border border-neon-cyan/50 bg-cyber-dark p-6 shadow-[0_0_30px_rgba(0,240,255,0.15)]"
+              className="w-full max-w-sm rounded-2xl border border-neon-cyan/50 bg-bg-panel p-6"
             >
-              <h3 className="font-display text-lg font-bold uppercase tracking-widest text-neon-cyan mb-4 flex items-center gap-2">
+              <h3 className="font-display text-lg font-bold uppercase tracking-wider text-neon-cyan mb-4 flex items-center gap-2">
                 <Info className="h-5 w-5" />
                 Night Siege Rewards
               </h3>
@@ -574,7 +574,7 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
               </div>
               <button
                 onClick={() => setIsEarningsInfoOpen(false)}
-                className="mt-6 w-full rounded-lg bg-neon-cyan py-3 font-mono text-sm font-bold uppercase tracking-widest text-black"
+                className="mt-6 w-full rounded-lg bg-neon-cyan py-3 font-mono text-sm font-bold uppercase tracking-wider text-black"
               >
                 Close
               </button>
@@ -587,17 +587,17 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-neon-cyan">
               <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2} />
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500">Syndicate</p>
+              <p className="text-[10px] uppercase tracking-wider text-neutral-500">Syndicate</p>
               <button onClick={() => setIsEarningsInfoOpen(true)} className="ml-1 rounded-full bg-neon-cyan/20 p-0.5 text-neon-cyan hover:bg-neon-cyan/40">
                 <Info className="h-3 w-3" />
               </button>
             </div>
-            <p className="truncate font-display text-lg font-bold uppercase tracking-wide text-neon-cyan drop-shadow-[0_0_10px_rgba(0,240,255,0.5)]">
+            <p className="truncate font-display text-lg font-bold uppercase tracking-wide text-neon-cyan">
               [{syndicate.tag}] {syndicate.name}
             </p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[10px] uppercase tracking-widest text-neutral-500">Members</p>
+            <p className="text-[10px] uppercase tracking-wider text-neutral-500">Members</p>
             <p className="font-display text-lg font-bold tabular-nums text-neon-cyan">
               {syndicate.membersCount}/{syndicate.maxMembers}
             </p>
@@ -616,7 +616,7 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
         onKick={handleKick}
       />
       {actionError && (
-        <p className="text-center text-xs font-bold uppercase tracking-widest text-danger-red">
+        <p className="text-center text-xs font-medium text-danger-red">
           {actionError}
         </p>
       )}
@@ -627,7 +627,7 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
         type="button"
         onClick={handleLeave}
         disabled={isLeaving}
-        className="self-center text-[10px] uppercase tracking-widest text-neutral-600 underline decoration-dotted underline-offset-2 disabled:opacity-50"
+        className="self-center text-[10px] uppercase tracking-wider text-neutral-600 underline decoration-dotted underline-offset-2 disabled:opacity-50"
       >
         {isLeaving ? 'Leaving...' : 'Leave Syndicate'}
       </button>
@@ -729,7 +729,7 @@ function MemberRosterCard({
                       <div className="mt-0.5 flex items-center gap-2">
                         {(member.isLeader || member.isCoLeader) && (
                           <div
-                            className={`flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest ${
+                            className={`flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider ${
                               member.isLeader ? 'text-amber' : 'text-neon-cyan'
                             }`}
                           >
@@ -741,7 +741,7 @@ function MemberRosterCard({
                             {member.isLeader ? 'Leader' : 'Co-Leader'}
                           </div>
                         )}
-                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest text-danger-red/80">
+                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-danger-red/80">
                           <Swords className="h-2.5 w-2.5" strokeWidth={2.5} />
                           {damage.toLocaleString()} dmg
                         </div>

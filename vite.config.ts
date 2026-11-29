@@ -25,6 +25,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 3000,
-    allowedHosts: 'all',
+    allowedHosts: true,
+    // server/mock-blobs.ts persists local saves to .data/blobs.json on every /api/sync POST.
+    // Without this, Vite's watcher reloads the page on each write, the reloaded page syncs
+    // again, and local dev falls into a reload loop every ~2s.
+    watch: {
+      ignored: ['**/.data/**'],
+    },
   },
 })

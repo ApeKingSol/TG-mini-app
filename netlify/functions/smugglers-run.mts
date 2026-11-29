@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 import { SMUGGLERS_RUN } from '../../src/game/config/economy';

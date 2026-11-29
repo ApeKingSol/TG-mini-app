@@ -106,18 +106,18 @@ function GarageNavButton({ isActive, onClick }: GarageNavButtonProps) {
          stands out purely by being noticeably bigger and persistently glowing, not by
          floating above the row. */}
       <GarageIcon
-        className={`h-9 w-9 transition-all ${
+        className={`h-9 w-9 transition-[color,opacity] ${
           isActive
-            ? 'text-neon-cyan opacity-100 drop-shadow-[0_0_9px_rgba(0,240,255,0.9)]'
-            : 'text-neon-cyan/80 opacity-90 drop-shadow-[0_0_4px_rgba(0,240,255,0.55)]'
+            ? 'text-neon-cyan opacity-100'
+            : 'text-neon-cyan/80 opacity-90'
         }`}
         stroke="currentColor"
         strokeWidth={1.4}
       />
       <span
-        className={`font-mono text-[10px] font-bold uppercase tracking-widest transition-all ${
+        className={`font-mono text-[10px] font-bold uppercase tracking-widest transition-[color,opacity] ${
           isActive
-            ? 'text-neon-cyan opacity-100 [text-shadow:0_0_6px_rgba(0,240,255,0.85)]'
+            ? 'text-neon-cyan opacity-100'
             : 'text-neutral-500 opacity-45'
         }`}
       >
@@ -125,7 +125,7 @@ function GarageNavButton({ isActive, onClick }: GarageNavButtonProps) {
       </span>
       <span
         className={`h-[2px] w-7 rounded-full bg-neon-cyan transition-opacity duration-200 ${
-          isActive ? 'opacity-90 shadow-[0_0_6px_rgba(0,240,255,0.9)]' : 'opacity-0'
+          isActive ? 'opacity-90' : 'opacity-0'
         }`}
       />
     </motion.button>
@@ -148,18 +148,18 @@ function NavButton({ item, isActive, onClick }: NavButtonProps) {
       className="flex min-h-[52px] flex-1 flex-col items-center justify-center gap-1 py-2"
     >
       <Icon
-        className={`h-5 w-5 transition-all ${
+        className={`h-5 w-5 transition-[color,opacity] ${
           isActive
-            ? 'text-neon-cyan opacity-100 drop-shadow-[0_0_5px_rgba(0,240,255,0.9)]'
+            ? 'text-neon-cyan opacity-100'
             : 'text-neutral-500 opacity-45'
         }`}
         stroke="currentColor"
         strokeWidth={1.6}
       />
       <span
-        className={`font-mono text-[9px] font-bold uppercase tracking-widest transition-all ${
+        className={`font-mono text-[9px] font-bold uppercase tracking-widest transition-[color,opacity] ${
           isActive
-            ? 'text-neon-cyan opacity-100 [text-shadow:0_0_6px_rgba(0,240,255,0.85)]'
+            ? 'text-neon-cyan opacity-100'
             : 'text-neutral-500 opacity-45'
         }`}
       >
@@ -167,7 +167,7 @@ function NavButton({ item, isActive, onClick }: NavButtonProps) {
       </span>
       <span
         className={`h-[2px] w-5 rounded-full bg-neon-cyan transition-opacity duration-200 ${
-          isActive ? 'opacity-90 shadow-[0_0_6px_rgba(0,240,255,0.9)]' : 'opacity-0'
+          isActive ? 'opacity-90' : 'opacity-0'
         }`}
       />
     </motion.button>

@@ -1,10 +1,10 @@
 import { SMUGGLERS_RUN } from '../config/economy';
 
-export async function startConvoy(fee: number): Promise<{ runId: string }> {
+export async function startConvoy(_fee: number): Promise<{ runId: string }> {
   return { runId: Math.random().toString(36).substring(2, 15) };
 }
 
-export async function resolveSector(sectorNumber: number, runId: string): Promise<{ success: boolean }> {
+export async function resolveSector(sectorNumber: number, _runId: string): Promise<{ success: boolean }> {
   const sectorIndex = sectorNumber - 1;
   const sector = SMUGGLERS_RUN.SECTORS[sectorIndex];
   
@@ -14,6 +14,6 @@ export async function resolveSector(sectorNumber: number, runId: string): Promis
   return { success };
 }
 
-export async function cashOutConvoy(currentMultiplier: number, runId: string): Promise<{ finalMultiplier: number, payout?: number }> {
+export async function cashOutConvoy(currentMultiplier: number, _runId: string): Promise<{ finalMultiplier: number, payout?: number }> {
   return { finalMultiplier: currentMultiplier };
 }

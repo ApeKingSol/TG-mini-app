@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 import { supabase } from '../../server/supabase';
@@ -86,12 +85,13 @@ export default async (req: Request) => {
     await store.setJSON(user.id, state);
 
     if (supabase) {
-      await supabase.from('profiles').upsert(
+      const { error: upsertError } = await supabase.from('profiles').upsert(
         { id: user.id, syndicate_id: syndicateId, updated_at: new Date().toISOString() },
         { onConflict: 'id' }
-      ).catch((err) => {
-        console.warn('[sync.mts] Supabase profile upsert warning:', err);
-      });
+      );
+      if (upsertError) {
+        console.warn('[sync.mts] Supabase profile upsert warning:', upsertError);
+      }
     }
 
     return new Response(JSON.stringify({ ok: true }), {

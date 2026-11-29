@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Check, Copy, Loader2, Send, Sparkles, Users, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Loader2, Gift, Send, Users, Zap } from 'lucide-react';
 import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
 import { REFERRAL } from '../game/config/economy';
 import { fetchReferralsData, submitReferralClaim } from '../game/mock/referralsApi';
@@ -127,70 +127,60 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
         <span className="w-10" aria-hidden="true" />
       </div>
 
-      <motion.div
-        animate={{
-          boxShadow: [
-            '0 0 14px 2px rgba(255,149,0,0.35)',
-            '0 0 30px 6px rgba(255,149,0,0.6)',
-            '0 0 14px 2px rgba(255,149,0,0.35)',
-          ],
-        }}
-        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-        className="panel-cut relative overflow-hidden border-2 border-amber bg-amber/10 p-4 text-center"
-      >
+      <div className="panel-cut relative overflow-hidden border border-amber/50 bg-amber/[0.06] p-4 text-center">
         <div className="flex items-center justify-center gap-1.5 text-amber">
           <Users className="h-4 w-4" strokeWidth={2} />
-          <p className="font-display text-sm font-bold uppercase tracking-widest drop-shadow-[0_0_10px_rgba(255,149,0,0.5)]">
+          <p className="font-display text-sm font-bold uppercase tracking-wider">
             Referral Program
           </p>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-amber/80">
-          Invite friends. When they reach Tier 5, BOTH of you unlock a bonus!
+          Invite friends. When they reach Tier 5, you both get a bonus
         </p>
 
         <div className="mt-3 flex items-center justify-center gap-5">
           <div className="text-center">
             <p
               style={{ color: NEON_PURPLE, textShadow: `0 0 16px ${NEON_PURPLE}d9` }}
-              className="font-display text-3xl font-black tabular-nums"
+              className="font-display text-3xl font-bold tabular-nums"
             >
               +{REFERRAL.MILESTONE_NEON_REWARD}
             </p>
-            <p className="font-mono text-[10px] uppercase tracking-widest" style={{ color: `${NEON_PURPLE}b3` }}>
+            <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: `${NEON_PURPLE}b3` }}>
               NEON
             </p>
           </div>
           <div className="h-10 w-px bg-amber/30" />
           <div className="text-center">
-            <p className="font-display text-3xl font-black tabular-nums text-amber drop-shadow-[0_0_16px_rgba(255,149,0,0.85)]">
+            <p className="font-display text-3xl font-bold tabular-nums text-amber">
               +{REFERRAL.MILESTONE_SCRAP_REWARD.toLocaleString()}
             </p>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-amber/70">SCRAP</p>
+            <p className="font-mono text-[10px] uppercase tracking-wider text-amber/70">SCRAP</p>
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {/* The Vault */}
       <div className="panel-cut relative overflow-hidden border-2 border-toxic-green/60 bg-toxic-green/10 p-5">
-        <p className="text-center font-mono text-[10px] uppercase tracking-widest text-toxic-green/70">
+        <p className="text-center font-mono text-[10px] uppercase tracking-wider text-toxic-green/70">
           Available to Claim
         </p>
         <div className="mt-2 flex items-center justify-center gap-5">
           <div className="text-center">
             <p
               style={{ color: NEON_PURPLE, textShadow: `0 0 10px ${NEON_PURPLE}99` }}
-              className="font-display text-2xl font-black tabular-nums"
+              className="font-display text-2xl font-bold tabular-nums"
             >
               {unclaimedNeon.toLocaleString()}
             </p>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">NEON</p>
+            <p className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">NEON</p>
           </div>
           <div className="h-10 w-px bg-toxic-green/30" />
           <div className="text-center">
-            <p className="font-display text-2xl font-black tabular-nums text-scrap drop-shadow-[0_0_10px_rgba(255,183,0,0.4)]">
+            <p className="font-display text-2xl font-bold tabular-nums text-scrap">
               {unclaimedScrap.toLocaleString()}
             </p>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">SCRAP</p>
+            <p className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">SCRAP</p>
           </div>
         </div>
 
@@ -212,7 +202,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
               : { boxShadow: '0 0 0px 0px rgba(57,255,20,0)' }
           }
           transition={{ duration: 1.6, repeat: canClaim ? Infinity : 0, ease: 'easeInOut' }}
-          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 py-4 font-display text-base font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
+          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 py-4 font-display text-base font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
             canClaim
               ? 'border-toxic-green bg-toxic-green/15 text-toxic-green'
               : 'border-neutral-700 bg-black/20 text-neutral-500'
@@ -225,7 +215,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
             </>
           ) : (
             <>
-              <Sparkles className="h-5 w-5" strokeWidth={2} />
+              <Gift className="h-5 w-5" strokeWidth={2} />
               Claim Rewards
             </>
           )}
@@ -271,7 +261,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
               onClick={handleShare}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-neon-magenta bg-neon-magenta/15 py-2.5 font-display text-xs font-black uppercase tracking-widest text-neon-magenta shadow-[0_0_16px_rgba(255,46,230,0.35)]"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-neon-magenta bg-neon-magenta/15 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-neon-magenta"
             >
               <Send className="h-3.5 w-3.5" strokeWidth={2} />
               Share
@@ -281,7 +271,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
               onClick={handleCopy}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 py-2.5 font-display text-xs font-black uppercase tracking-widest transition-colors ${
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-colors ${
                 copied
                   ? 'border-toxic-green bg-toxic-green/15 text-toxic-green'
                   : 'border-neutral-700 bg-black/20 text-neutral-300'
@@ -290,7 +280,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
               {copied ? (
                 <>
                   <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                  Copied!
+                  Copied
                 </>
               ) : (
                 <>

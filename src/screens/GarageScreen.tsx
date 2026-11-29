@@ -174,7 +174,7 @@ export function GarageScreen() {
         <motion.button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('openLeaderboard'))}
-          whileHover={{ scale: 1.05 }}
+         
           whileTap={{ scale: 0.95 }}
           className="panel-cut-sm flex items-center gap-1 border border-neon-pink/50 bg-neon-pink/10 px-3 py-1.5 font-mono text-xs font-semibold text-neon-pink"
         >
@@ -185,27 +185,24 @@ export function GarageScreen() {
           <motion.button
             type="button"
             onClick={() => setIsDailyRewardOpen(true)}
-            whileHover={{ scale: 1.05 }}
+           
             whileTap={{ scale: 0.95 }}
             className={`panel-cut-sm relative flex items-center gap-1 border px-3 py-1.5 font-mono text-xs font-semibold transition-colors ${
               isDailyRewardReady
-                ? 'border-amber bg-amber/15 text-amber shadow-[0_0_16px_rgba(255,149,0,0.4)]'
+                ? 'border-amber bg-amber/15 text-amber'
                 : 'border-amber/50 bg-amber/10 text-amber'
             }`}
           >
             <Gift className="h-3.5 w-3.5" strokeWidth={2} />
             DAILY
             {isDailyRewardReady && (
-              <span className="absolute -right-1 -top-1 flex h-2.5 w-2.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber" />
-              </span>
+              <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-bg-deep bg-amber" />
             )}
           </motion.button>
           <motion.button
             type="button"
             onClick={() => setIsShopOpen(true)}
-            whileHover={{ scale: 1.05 }}
+           
             whileTap={{ scale: 0.95 }}
             className="panel-cut-sm flex items-center gap-1 border border-neon-cyan/50 bg-neon-cyan/10 px-3 py-1.5 font-mono text-xs font-semibold text-neon-cyan"
           >
@@ -247,7 +244,6 @@ export function GarageScreen() {
                   type="button"
                   onClick={buyPart}
                   disabled={!canBuyPart}
-                  whileHover={canBuyPart ? { scale: 1.05 } : undefined}
                   whileTap={canBuyPart ? { scale: 0.95 } : undefined}
                   className="panel-cut-sm whitespace-nowrap border border-neutral-700 px-2 py-1 text-xs text-neutral-300 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -276,7 +272,7 @@ export function GarageScreen() {
                 </div>
                 <div className="h-2 w-full overflow-hidden border border-neutral-800 bg-neutral-900">
                   <motion.div
-                    className="h-full bg-gradient-to-r from-neon-magenta to-neon-cyan"
+                    className="h-full bg-neon-magenta"
                     animate={{ width: `${(energy / maxEnergy) * 100}%` }}
                     transition={{ duration: 0.3, ease: 'easeOut' }}
                   />
@@ -374,7 +370,7 @@ const CarInstallationZone = memo(function CarInstallationZone({
         isOver ? 'border-neon-cyan/70' : 'border-neutral-800'
       }`}
     >
-      <p className="text-center font-display text-lg font-bold uppercase tracking-wide text-white drop-shadow-[0_0_3px_rgba(255,255,255,0.6)]">
+      <p className="text-center font-display text-lg font-bold uppercase tracking-wide text-white">
         {carName}
       </p>
       <p className="text-center font-mono text-sm font-semibold text-neon-cyan">
@@ -465,7 +461,7 @@ function TradeInPanel({ installedUpgrades, onTradeIn }: TradeInPanelProps) {
       animate={{ opacity: 1, scale: 1 }}
       className="panel-cut relative flex flex-col items-center gap-4 border border-neon-cyan/50 bg-bg-panel p-6 text-center"
     >
-      <p className="font-display text-lg font-bold tracking-wide text-neon-cyan drop-shadow-[0_0_4px_rgba(0,240,255,0.9)]">
+      <p className="font-display text-lg font-bold tracking-wide text-neon-cyan">
         CAR MASTERED
       </p>
       <div className="flex flex-col gap-1 font-mono text-sm text-neutral-400">
@@ -717,7 +713,7 @@ function AntiStallCalibrationPanel({ partLevel, perk, onComplete }: AntiStallCal
              perpetually-stale target — worse the sparser rAF fires, which is exactly what
              made it look laggy on iOS. */}
           <div
-            className="h-full w-full origin-left transform-gpu bg-neon-cyan shadow-[0_0_4px_rgba(0,240,255,0.8)]"
+            className="h-full w-full origin-left transform-gpu bg-neon-cyan"
             style={{ transform: `scaleX(${calibrationProgress / 100})` }}
           />
         </div>
@@ -747,7 +743,7 @@ function AntiStallCalibrationPanel({ partLevel, perk, onComplete }: AntiStallCal
             WebkitTouchCallout: 'none',
             touchAction: 'none',
           }}
-          className="touch-none select-none outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] rounded-full border-2 border-neon-cyan bg-neon-cyan/10 px-10 py-4 font-display text-base font-bold tracking-wide text-neon-cyan shadow-[0_0_8px_rgba(0,240,255,0.7)] active:bg-neon-cyan/20"
+          className="touch-none select-none outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] rounded-full border-2 border-neon-cyan bg-neon-cyan/10 px-10 py-4 font-display text-base font-bold tracking-wide text-neon-cyan active:bg-neon-cyan/20"
         >
           GAS PEDAL
         </motion.button>

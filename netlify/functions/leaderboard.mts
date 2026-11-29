@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { getStore } from '../../server/mock-blobs';
 
 const NO_CACHE_HEADERS = {
@@ -12,13 +11,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: NO_CACHE_HEADERS });
 }
 
-export default async (req: Request, context: Context) => {
+export default async (req: Request) => {
   if (req.method !== 'GET') {
     return new Response('Method Not Allowed', { status: 405 });
   }
 
   const savesStore = getStore({ name: 'game-saves', consistency: 'strong' });
-  const referralLinks = getStore({ name: 'referral-links' }); // Just if needed
 
   try {
     const listResult = await savesStore.list();

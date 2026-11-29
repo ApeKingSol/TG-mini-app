@@ -78,13 +78,13 @@ export function PartSlot({ index, part, justMerged = false }: PartSlotProps) {
         transition={
           justMerged ? { duration: 0.45, times: [0, 0.5, 1] } : { duration: 0.2 }
         }
-        whileHover={{ scale: 1.05 }}
+       
         className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border ${tier.colorClasses} ${
           isDragging ? 'opacity-60 shadow-lg' : ''
         } ${isOver && !isDragging ? 'ring-2 ring-white/70' : ''}`}
       >
         {isMaxLevel && (
-          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-neon-cyan shadow-[0_0_6px_rgba(0,240,255,0.9)]" />
+          <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-neon-cyan" />
         )}
         <Icon className={`h-7 w-7 ${tier.glow}`} strokeWidth={1.75} />
         <span className="mt-1 font-display text-[10px] font-semibold tracking-wide">

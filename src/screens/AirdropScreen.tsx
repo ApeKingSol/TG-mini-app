@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Check, ExternalLink, Lock, Rocket } from 'lucide-react';
-import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
+import { ArrowLeft, BadgeCheck, Check, ExternalLink, Lock, Rocket } from 'lucide-react';
+import { useGameStore } from '../game/store/GameStore';
+import { WebApp } from '../lib/telegram';
 import {
   QUESTS,
   isQuestComplete,
@@ -27,7 +28,6 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
   const syndicateId = useGameStore((state) => state.syndicateId);
   const validReferralsCount = useGameStore((state) => state.validReferralsCount);
   const hasJoinedChannel = useGameStore((state) => state.hasJoinedChannel);
-  const verifyChannelSubscription = useGameStore((state) => state.verifyChannelSubscription);
   const claimedQuests = useGameStore((state) => state.claimedQuests);
   const claimQuest = useGameStore((state) => state.claimQuest);
 
@@ -65,7 +65,7 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
       <div className="rounded-xl border border-neon-magenta/40 bg-neon-magenta/10 p-4 text-center">
         <div className="flex items-center justify-center gap-1.5 text-neon-magenta">
           <Rocket className="h-4 w-4" strokeWidth={2} />
-          <p className="font-display text-sm font-bold uppercase tracking-widest drop-shadow-[0_0_10px_rgba(255,46,230,0.5)]">
+          <p className="font-display text-sm font-bold uppercase tracking-widest">
             $NEON TGE: Coming Soon
           </p>
         </div>
@@ -74,33 +74,21 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
         </p>
       </div>
 
-      <motion.div
-        animate={{
-          boxShadow: [
-            '0 0 10px 2px rgba(0,240,255,0.3)',
-            '0 0 22px 4px rgba(0,240,255,0.55)',
-            '0 0 10px 2px rgba(0,240,255,0.3)',
-          ],
-        }}
-        transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-        className="panel-cut relative overflow-hidden border-2 border-neon-cyan bg-neon-cyan/10 p-4"
-      >
+      <div className="panel-cut relative overflow-hidden border border-neon-cyan/40 bg-bg-panel p-4">
         <div className="flex items-center justify-between">
-          <p className="font-display text-xs font-bold uppercase tracking-widest text-neon-cyan drop-shadow-[0_0_8px_rgba(0,240,255,0.6)]">
-            Quests Completed
-          </p>
-          <p className="font-display text-xl font-black tabular-nums text-neon-cyan drop-shadow-[0_0_10px_rgba(0,240,255,0.7)]">
+          <p className="font-mono text-xs text-neutral-400">Quests completed</p>
+          <p className="font-display text-xl font-semibold tabular-nums text-neon-cyan">
             {completedCount} / {totalCount}
           </p>
         </div>
-        <div className="mt-2.5 h-3 w-full overflow-hidden rounded-full border border-neon-cyan/40 bg-black/40">
+        <div className="mt-3 h-2 w-full overflow-hidden border border-neutral-800 bg-neutral-900">
           <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-neon-cyan to-neon-magenta"
+            className="h-full bg-neon-cyan"
             animate={{ width: `${(completedCount / totalCount) * 100}%` }}
             transition={{ duration: 0.4, ease: 'easeOut' }}
           />
         </div>
-      </motion.div>
+      </div>
 
       <div className="flex flex-col gap-3">
         {allQuestsComplete && (
@@ -108,11 +96,11 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.3, ease: 'easeOut' }}
-            className="rounded-2xl border-2 border-toxic-green bg-toxic-green/10 p-6 text-center shadow-[0_0_40px_rgba(57,255,20,0.4)]"
+            className="panel-cut border border-toxic-green/50 bg-toxic-green/10 p-6 text-center"
           >
-            <p className="text-4xl">🎉</p>
-            <p className="mt-2 font-display text-lg font-black uppercase tracking-widest text-toxic-green drop-shadow-[0_0_20px_rgba(57,255,20,0.7)]">
-              Status: Qualified!
+            <BadgeCheck className="mx-auto h-8 w-8 text-toxic-green" strokeWidth={1.5} />
+            <p className="mt-2 font-display text-lg font-semibold text-toxic-green">
+              Status: qualified
             </p>
             <p className="mt-1 text-xs font-medium text-toxic-green/80">
               You are participating in the $NEON Airdrop.
@@ -178,7 +166,6 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
   };
 
   const [isVerifying, setIsVerifying] = useState(false);
-  const hasJoinedChannel = useGameStore((state) => state.hasJoinedChannel);
   const verifyChannelSubscription = useGameStore((state) => state.verifyChannelSubscription);
 
   const canInteract = canClaim || (!isComplete && hasActionLink);
@@ -195,11 +182,13 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
         } else {
           setIsVerifying(true);
           try {
-            const myId = getTelegramUserId();
             const res = await fetch('/api/verify-channel', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: myId })
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-telegram-init-data': WebApp.initData,
+              },
+              body: '{}',
             });
             const data = await res.json();
             if (data.verified) {
@@ -278,13 +267,13 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
         disabled={!canInteract}
         whileHover={canInteract ? { scale: 1.02 } : undefined}
         whileTap={canInteract ? { scale: 0.97 } : undefined}
-        className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 py-2 font-display text-xs font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
+        className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 py-2 font-display text-xs font-bold uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
           isClaimed
             ? 'border-toxic-green/40 bg-toxic-green/5 text-toxic-green/70'
             : isComplete
-              ? 'border-neon-magenta bg-neon-magenta/15 text-neon-magenta shadow-[0_0_16px_rgba(255,46,230,0.35)]'
+              ? 'border-neon-magenta bg-neon-magenta/15 text-neon-magenta'
               : hasActionLink
-                ? 'border-amber/80 bg-amber/15 text-amber shadow-[0_0_12px_rgba(255,149,0,0.2)]'
+                ? 'border-amber/80 bg-amber/15 text-amber'
                 : 'border-neutral-700 bg-black/20 text-neutral-500'
         }`}
       >

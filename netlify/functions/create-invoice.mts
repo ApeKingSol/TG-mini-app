@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 import { createInvoiceLink } from './_shared/telegramBotApi';
 import { OVERCLOCK, MEGA_OVERCLOCK } from '../../src/game/config/economy';

@@ -1,4 +1,3 @@
-import type { Context } from '@netlify/functions';
 import { getStore } from '../../server/mock-blobs';
 import { answerPreCheckoutQuery, sendMessage } from './_shared/telegramBotApi';
 import { OVERCLOCK, MEGA_OVERCLOCK } from '../../src/game/config/economy';

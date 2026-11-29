@@ -31,7 +31,7 @@ function saveToDisk() {
       obj[storeName] = Object.fromEntries(storeMap.entries());
     }
     fs.writeFileSync(DATA_FILE, JSON.stringify(obj, null, 2));
-  } catch (err) {
+  } catch {
     // silently fail in read-only lambda environments
   }
 }
@@ -45,7 +45,7 @@ export function getStore(nameOrOptions: string | { name: string, consistency?: s
   try {
     const realStore = getNetlifyStore(nameOrOptions as any);
     return realStore;
-  } catch (err) {
+  } catch {
     // Fall back to local mock store
   }
 
@@ -58,7 +58,7 @@ export function getStore(nameOrOptions: string | { name: string, consistency?: s
   const store = stores.get(name)!;
   
   return {
-    get: async (key: string, options?: any) => store.get(key) ?? null,
+    get: async (key: string, _options?: any) => store.get(key) ?? null,
     setJSON: async (key: string, value: any, options?: any) => {
         if (options?.onlyIfNew && store.has(key)) return { modified: false };
         if (options?.onlyIfMatch && options.onlyIfMatch !== 'mock-etag') return { modified: false };

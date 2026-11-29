@@ -1,6 +1,7 @@
 import type { Context } from '@netlify/functions';
+import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 
-export default async (req: Request, context: Context) => {
+export default async (req: Request, _context: Context) => {
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 });
   }
@@ -12,8 +13,14 @@ export default async (req: Request, context: Context) => {
   }
 
   try {
-    const body = await req.json();
-    const userId = body.userId;
+    const body = (await req.json().catch(() => null)) as { initData?: unknown } | null;
+    // The user id comes only from signature-verified initData, never from the request body —
+    // otherwise anyone could check (and claim the quest for) another player's subscription.
+    const user = verifyInitData(extractInitData(req, body), BOT_TOKEN);
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized', verified: false }), { status: 401, headers: { 'content-type': 'application/json' } });
+    }
+    const userId = user.id;
     const channelUsername = '@cyber_garage_official'; // The channel to check
 
     if (!userId) {
@@ -21,12 +28,16 @@ export default async (req: Request, context: Context) => {
     }
 
     const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${channelUsername}&user_id=${userId}`);
-    const data = await response.json();
+    const data = (await response.json()) as {
+      ok: boolean;
+      description?: string;
+      result?: { status: string; is_member?: boolean };
+    };
 
-    if (data.ok) {
-      const status = data.result.status;
+    if (data.ok && data.result) {
+      const { status, is_member } = data.result;
       // valid statuses: creator, administrator, member, restricted (if is_member is true)
-      if (status === 'creator' || status === 'administrator' || status === 'member' || status === 'restricted') {
+      if (status === 'creator' || status === 'administrator' || status === 'member' || (status === 'restricted' && is_member === true)) {
         return new Response(JSON.stringify({ verified: true }), { status: 200, headers: { 'content-type': 'application/json' } });
       } else {
         return new Response(JSON.stringify({ verified: false }), { status: 200, headers: { 'content-type': 'application/json' } });

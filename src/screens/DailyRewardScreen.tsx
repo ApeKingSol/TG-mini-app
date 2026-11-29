@@ -84,7 +84,7 @@ export function DailyRewardScreen({ streak, lastClaim, onClose, onClaimed }: Dai
         className="panel-cut w-full max-w-sm border border-amber/50 bg-bg-panel p-4 text-left shadow-lg"
       >
         <div className="mb-1 flex items-center justify-between">
-          <p className="flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-widest text-amber">
+          <p className="flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wider text-amber">
             <Gift className="h-4 w-4" strokeWidth={2} />
             7-Day Streak
           </p>
@@ -134,7 +134,7 @@ export function DailyRewardScreen({ streak, lastClaim, onClose, onClaimed }: Dai
               : { boxShadow: '0 0 0px 0px rgba(255,149,0,0)' }
           }
           transition={{ duration: 1.6, repeat: claimable && !isClaiming ? Infinity : 0, ease: 'easeInOut' }}
-          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 py-5 font-display text-lg font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
+          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 py-5 font-display text-lg font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
             claimable
               ? 'border-amber bg-amber/15 text-amber'
               : 'border-neutral-700 bg-black/20 text-neutral-500'
@@ -144,7 +144,7 @@ export function DailyRewardScreen({ streak, lastClaim, onClose, onClaimed }: Dai
             <Loader2 className="h-6 w-6 animate-spin" strokeWidth={2.5} />
           ) : claimable ? (
             <>
-              <Sparkles className="h-6 w-6" strokeWidth={2} />
+              <Gift className="h-6 w-6" strokeWidth={2} />
               Claim Reward
             </>
           ) : (
@@ -170,11 +170,11 @@ function DailyRewardDayCell({ tier, isUpcoming }: DailyRewardDayCellProps) {
       transition={{ duration: 1.8, repeat: isUpcoming ? Infinity : 0, ease: 'easeInOut' }}
       className={`flex flex-col items-center gap-1 rounded-lg border p-1.5 ${
         isUpcoming
-          ? 'border-amber bg-amber/15 shadow-[0_0_14px_rgba(255,149,0,0.5)]'
+          ? 'border-amber bg-amber/15'
           : 'border-neutral-800 bg-black/20'
       }`}
     >
-      <p className="text-[9px] uppercase tracking-widest text-neutral-500">D{tier.day}</p>
+      <p className="text-[9px] uppercase tracking-wider text-neutral-500">D{tier.day}</p>
       {isNeonDay ? (
         <Sparkles className={`h-3.5 w-3.5 ${isUpcoming ? 'text-neon-magenta' : 'text-neutral-600'}`} />
       ) : (
