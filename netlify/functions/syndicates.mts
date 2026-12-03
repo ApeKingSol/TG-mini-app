@@ -108,6 +108,76 @@ function membershipKey(userId: string): string {
   return userId;
 }
 
+type SyndicateStore = ReturnType<typeof getStore>;
+type BrowseIndex = Record<string, Syndicate>;
+const INDEX_KEY = 'all';
+
+function getIndexStore() {
+  return getStore({ name: 'syndicate-index', consistency: 'strong' });
+}
+
+/** The server browser's list as one record (summaries without member rosters), so a browse is
+ * one read however many Syndicates exist. Built once from every Syndicate if it doesn't exist
+ * yet (first browse after this shipped); kept current by withBrowseIndex after that. */
+async function readBrowseIndex(syndicates: SyndicateStore): Promise<BrowseIndex> {
+  const existing = (await getIndexStore().get(INDEX_KEY, { type: 'json' })) as BrowseIndex | null;
+  if (existing) return existing;
+  const { blobs } = await syndicates.list();
+  const records = await Promise.all(
+    blobs.map((blob) => syndicates.get(blob.key, { type: 'json' }) as Promise<StoredSyndicate | null>),
+  );
+  const index: BrowseIndex = {};
+  for (const record of records) {
+    if (record) index[record.id] = toBrowseSummary(normalizeSyndicateRecord(record));
+  }
+  await getIndexStore().setJSON(INDEX_KEY, index, { onlyIfNew: true });
+  return index;
+}
+
+function toBrowseSummary(record: StoredSyndicate): Syndicate {
+  return { ...toPublicSyndicate(record), members: [] };
+}
+
+async function updateBrowseIndex(syndicates: SyndicateStore, id: string, record: StoredSyndicate | null) {
+  const store = getIndexStore();
+  for (let attempt = 0; attempt < MAX_WRITE_RETRIES * 2; attempt++) {
+    let existing = await store.getWithMetadata(INDEX_KEY, { type: 'json' });
+    if (!existing) {
+      await readBrowseIndex(syndicates);
+      existing = await store.getWithMetadata(INDEX_KEY, { type: 'json' });
+      if (!existing) continue;
+    }
+    const index = { ...(existing.data as BrowseIndex) };
+    if (record) index[id] = toBrowseSummary(normalizeSyndicateRecord(record));
+    else delete index[id];
+    const result = await store.setJSON(INDEX_KEY, index, { onlyIfMatch: existing.etag });
+    if (result.modified) return;
+    await new Promise((resolve) => setTimeout(resolve, 30 + Math.random() * 120));
+  }
+  console.warn('[syndicates] browse index update gave up for', id);
+}
+
+/** The Syndicates store, with every successful write or delete mirrored into the browse index,
+ * so no handler can change a Syndicate and forget the index. */
+function withBrowseIndex(raw: SyndicateStore): SyndicateStore {
+  const wrapped = {
+    get: raw.get.bind(raw),
+    getWithMetadata: raw.getWithMetadata.bind(raw),
+    list: raw.list.bind(raw),
+    set: raw.set.bind(raw),
+    setJSON: async (key: string, value: StoredSyndicate, options?: Parameters<typeof raw.setJSON>[2]) => {
+      const result = await raw.setJSON(key, value, options as never);
+      if (result.modified) await updateBrowseIndex(wrapped as unknown as SyndicateStore, key, value);
+      return result;
+    },
+    delete: async (key: string) => {
+      await raw.delete(key);
+      await updateBrowseIndex(wrapped as unknown as SyndicateStore, key, null);
+    },
+  };
+  return wrapped as unknown as SyndicateStore;
+}
+
 /** GET — no query params: every Syndicate that exists (the server browser). `?mine=1`: just the
  * caller's own Syndicate, or `{ syndicate: null }` if they aren't in one. Both require a valid
  * initData header, since "am I in a Syndicate" is itself per-account state, not public. */
@@ -132,12 +202,7 @@ async function handleGet(req: Request, syndicates: ReturnType<typeof getStore>, 
     return jsonResponse({ syndicate: toPublicSyndicate(record) });
   }
 
-  const { blobs } = await syndicates.list();
-  const records = await Promise.all(
-    blobs.map((blob) => syndicates.get(blob.key, { type: 'json' }) as Promise<StoredSyndicate | null>),
-  );
-  const list = records.filter((record): record is StoredSyndicate => record !== null).map(toPublicSyndicate);
-  return jsonResponse({ syndicates: list });
+  return jsonResponse({ syndicates: Object.values(await readBrowseIndex(syndicates)) });
 }
 
 interface CreateBody {
@@ -502,7 +567,7 @@ export default async (req: Request) => {
   // to retry it: under the default 'eventual' mode, another player's just-created Syndicate could
   // genuinely be invisible to a GET landing on a different edge/region moments later, which is
   // exactly the "can't find Syndicates other players made" symptom this fixes.
-  const syndicates = getStore({ name: 'syndicates', consistency: 'strong' });
+  const syndicates = withBrowseIndex(getStore({ name: 'syndicates', consistency: 'strong' }));
   const membership = getStore({ name: 'syndicate-membership', consistency: 'strong' });
 
   if (req.method === 'GET') return handleGet(req, syndicates, membership);

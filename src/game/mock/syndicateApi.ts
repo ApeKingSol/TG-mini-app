@@ -1,8 +1,7 @@
 import { applyPlayerPayload } from '../api/serverApi';
 import type { ServerPlayerPayload } from '../config/syncFields';
 import { WebApp, isRunningInTelegram } from '../../lib/telegram';
-import { supabase } from '../../lib/supabase';
-import { getTelegramUserId, useGameStore, getSyncableState } from '../store/GameStore';
+import { useGameStore, getSyncableState } from '../store/GameStore';
 
 /**
  * Syndicate API surface — backed by netlify/functions/syndicates.mts (Netlify Blobs, keyed by
@@ -111,7 +110,7 @@ export function fetchMySyndicate(): Promise<Syndicate | null> {
     .then((body) => body.syndicate);
 }
 
-/** Helper to forcefully save the GameStore to /api/sync and Supabase so the UI blocks until success */
+/** Helper to forcefully save the GameStore to /api/sync so the UI blocks until success */
 async function forceSyncGameState(newSyndicateId: string | null): Promise<void> {
   const store = useGameStore.getState();
   store.setSyndicateId(newSyndicateId);
@@ -126,17 +125,7 @@ async function forceSyncGameState(newSyndicateId: string | null): Promise<void> 
 
   useGameStore.setState({ syndicateId: newSyndicateId, lastSaved: now });
 
-  if (supabase) {
-    const userId = getTelegramUserId();
-    if (userId) {
-      const { error } = await supabase
-        .from('profiles')
-        .upsert({ id: userId, syndicate_id: newSyndicateId, updated_at: new Date(now).toISOString() }, { onConflict: 'id' });
-      if (error) {
-        console.warn('Supabase profile upsert warning:', error);
-      }
-    }
-  }
+  // /api/sync writes the Supabase profile row server-side; the client never writes it.
 
   const response = await fetch('/api/sync', {
     method: 'POST',

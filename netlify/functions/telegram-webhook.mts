@@ -1,6 +1,7 @@
 import { getStore } from '../../server/mock-blobs';
 import { answerPreCheckoutQuery, sendMessage } from './_shared/telegramBotApi';
-import { OVERCLOCK, MEGA_OVERCLOCK } from '../../src/game/config/economy';
+import { applyNeon, createFreshRecord, updateSave } from './_shared/saves';
+import { OVERCLOCK, MEGA_OVERCLOCK, NEON_PACKS } from '../../src/game/config/economy';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 /** Set this to the same value passed as `secret_token` when registering the webhook with
@@ -9,9 +10,7 @@ const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 
 const ITEM_PRICES_STARS: Record<string, number> = {
-  buy_neon_50: 15,
-  buy_neon_200: 49,
-  buy_neon_1000: 499,
+  ...Object.fromEntries(NEON_PACKS.map((pack) => [pack.id, pack.starsPrice])),
   overclock_24h: OVERCLOCK.STARS_PRICE,
   mega_overclock_72h: MEGA_OVERCLOCK.STARS_PRICE,
 };
@@ -22,9 +21,7 @@ const ITEM_PRICES_STARS: Record<string, number> = {
  * `megaBoostEndsAt`, which is what raises the AFK/offline cap while it's running (see
  * getEffectiveMaxOfflineSeconds in economy.ts) — a privilege the plain 24h tier never grants. */
 const ITEM_GRANTS: Record<string, { boostHours?: number; alsoExtendsMegaOfflineCap?: boolean; neon?: number }> = {
-  buy_neon_50: { neon: 50 },
-  buy_neon_200: { neon: 200 },
-  buy_neon_1000: { neon: 1000 },
+  ...Object.fromEntries(NEON_PACKS.map((pack) => [pack.id, { neon: pack.neon }])),
   overclock_24h: { boostHours: OVERCLOCK.DURATION_HOURS, alsoExtendsMegaOfflineCap: false },
   mega_overclock_72h: {
     boostHours: MEGA_OVERCLOCK.DURATION_HOURS,
@@ -111,51 +108,31 @@ async function handleSuccessfulPayment(payment: SuccessfulPayment, payerId: numb
   );
   if (!reserved.modified) return; // this exact charge was already handled
 
-  const saves = getStore({ name: 'game-saves', consistency: 'strong' });
-  const userId = String(payerId);
-  
-  // We MUST retry if there's an etag mismatch. If the client happened to push a save exactly while
-  // this webhook was running, and we just give up, the idempotency key is already consumed and the
-  // user's purchase is permanently lost.
-  let attempts = 0;
-  while (attempts < 5) {
-    const existing = await saves.getWithMetadata(userId, { type: 'json' });
-    if (!existing) return;
-
-    const record = existing.data as {
-      boostEndsAt?: number | null;
-      megaBoostEndsAt?: number | null;
-      neon?: number;
-      neonHistory?: any[];
-      [key: string]: unknown;
-    };
-    const now = Date.now();
-    const durationMs = (grant.boostHours || 0) * 60 * 60 * 1000;
-    
-    const updated = {
-      ...record,
-      boostEndsAt: grant.boostHours ? Math.max(now, record.boostEndsAt ?? 0) + durationMs : record.boostEndsAt,
-      ...(grant.neon && {
-        neon: (record.neon !== undefined ? Number(record.neon) : 0) + grant.neon,
-        neonHistory: [
-          { id: Math.random().toString(36).substring(2, 15), amount: grant.neon, label: "Purchased with Telegram Stars", timestamp: now },
-          ...(Array.isArray(record.neonHistory) ? record.neonHistory : [])
-        ].slice(0, 50),
-      }),
-      ...(grant.alsoExtendsMegaOfflineCap && {
-        megaBoostEndsAt: Math.max(now, record.megaBoostEndsAt ?? 0) + durationMs,
-      }),
-      lastSaved: now + 10000, // 10 seconds in the future to guarantee client gets a 409 and adopts the purchase
-    };
-    
-    const result = await saves.setJSON(userId, updated, { onlyIfMatch: existing.etag });
-    if (result.modified) {
-      return; // Grant successful
+  // Same compare-and-swap write (with retries) every other endpoint uses, so a sync push landing
+  // at the same moment can't overwrite the purchase.
+  const outcome = await updateSave(String(payerId), (current, now) => {
+    // No save yet (paid before the first sync landed): start one, so the purchase isn't lost.
+    // Its lastSaved stays 0 so the client's first push is accepted and merged into it — the
+    // client keeps its own inventory etc., the server keeps the NEON and boosts granted here.
+    const isNew = current === null;
+    const record = current ?? createFreshRecord();
+    const durationMs = (grant.boostHours ?? 0) * 60 * 60 * 1000;
+    if (grant.boostHours) record.boostEndsAt = Math.max(now, record.boostEndsAt ?? 0) + durationMs;
+    if (grant.alsoExtendsMegaOfflineCap) {
+      record.megaBoostEndsAt = Math.max(now, record.megaBoostEndsAt ?? 0) + durationMs;
     }
-    
-    attempts++;
-    // Wait briefly before retrying the fetch-modify-write cycle
-    await new Promise(resolve => setTimeout(resolve, 500));
+    if (grant.neon) applyNeon(record, grant.neon, 'Purchased with Telegram Stars', now);
+    // An existing save is stamped 10s ahead, so an open client's next push gets a 409 and adopts
+    // the purchase instead of overwriting it.
+    if (!isNew) record.lastSaved = now + 10_000;
+    return { record, result: null };
+  });
+
+  if (!outcome.ok) {
+    // Couldn't write (save kept changing under us). Release the charge id and fail the request:
+    // Telegram redelivers an update that didn't get a 2xx, and the retry can then grant it.
+    await processedPayments.delete(payment.telegram_payment_charge_id);
+    throw new Error(`could not credit charge ${payment.telegram_payment_charge_id}: ${outcome.error}`);
   }
 }
 
@@ -261,10 +238,17 @@ export default async (req: Request) => {
     return new Response('invalid JSON', { status: 400 });
   }
 
-  if (update.pre_checkout_query) {
-    await handlePreCheckoutQuery(update.pre_checkout_query);
-  } else if (update.message) {
-    await handleMessage(update.message, req.url);
+  try {
+    if (update.pre_checkout_query) {
+      await handlePreCheckoutQuery(update.pre_checkout_query);
+    } else if (update.message) {
+      await handleMessage(update.message, req.url);
+    }
+  } catch (err) {
+    // A non-2xx makes Telegram deliver this update again later — used when a paid purchase
+    // couldn't be credited yet (see handleSuccessfulPayment).
+    console.error('[telegram-webhook]', err);
+    return new Response('retry later', { status: 500 });
   }
 
   // Telegram only needs a 200 to consider this update delivered — always ack, even for update

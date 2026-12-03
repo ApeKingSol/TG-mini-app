@@ -4,12 +4,10 @@ import {
   getSyncableState,
   localLastSavedAtLoad,
   getHadLocalSaveAtLoad,
-  getTelegramUserId
 } from '../game/store/GameStore';
 import { WebApp, isRunningInTelegram } from '../lib/telegram';
 import { registerReferralIfNewPlayer } from '../game/mock/referralsApi';
 import { fetchMySyndicate } from '../game/mock/syndicateApi';
-import { supabase } from '../lib/supabase';
 import type { PlayerState } from '../game/types';
 import type { ServerPlayerPayload } from '../game/config/syncFields';
 import { applyPlayerPayload } from '../game/api/serverApi';
@@ -228,33 +226,15 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
       Promise.all([
         fetchRemoteState(initData), 
         fetchMySyndicate(),
-        (async () => {
-          if (supabase) {
-            const userId = getTelegramUserId();
-            if (userId) {
-              const { data, error } = await supabase.from('profiles').select('syndicate_id').eq('id', userId).maybeSingle();
-              if (error) {
-                console.warn('Error fetching Supabase profile:', error);
-              }
-              if (!data && !error) {
-                const { error: upsertError } = await supabase
-                  .from('profiles')
-                  .upsert({ id: userId, syndicate_id: null }, { onConflict: 'id' });
-                if (upsertError) {
-                  console.warn('Profile creation failed:', upsertError);
-                }
-              }
-              return data?.syndicate_id || null;
-            }
-          }
-          return null;
-        })()
       ])
-        .then(([{ remote, player }, syndicate, supabaseSyndicateId]) => {
+        .then(([{ remote, player }, syndicate]) => {
           if (cancelled) return;
           const isInitialPull = !hasPulledInitialStateRef.current;
-          
-          const remoteSyndicateId = supabaseSyndicateId || (syndicate ? syndicate.id : null) || (remote ? remote.syndicateId : null);
+
+          // Membership comes from the Syndicates backend (verified initData). The client no
+          // longer reads or writes Supabase `profiles` directly: with only the anon key and no
+          // Supabase session, any row a client could write it could write for anyone.
+          const remoteSyndicateId = (syndicate ? syndicate.id : null) || (remote ? remote.syndicateId : null);
           if (useGameStore.getState().syndicateId !== remoteSyndicateId) {
             useGameStore.getState().setSyndicateId(remoteSyndicateId);
           }

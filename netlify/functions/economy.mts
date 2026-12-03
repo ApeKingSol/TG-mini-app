@@ -11,6 +11,7 @@ import {
 import { getStore } from '../../server/mock-blobs';
 import {
   AUTO_DRAG,
+  getRacePayout,
   DAILY_REWARD_STREAK_RESET_HOURS,
   ECONOMY,
   NEON_TO_SCRAP_RATE,
@@ -125,8 +126,7 @@ const raceBot: Action = (record, body, now) => {
 
   let payout = 0;
   if (won) {
-    const gross = Math.round(bet * AUTO_DRAG.GROSS_WIN_MULTIPLIER_BOT);
-    payout = gross - Math.round(gross * AUTO_DRAG.SYSTEM_TAX_RATE);
+    payout = getRacePayout(bet, 'bot');
     applyNeon(record, payout, 'Auto-Drag — Win (bot)', now);
   }
   return { record, result: { won, payout, bet } };

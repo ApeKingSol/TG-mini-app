@@ -231,15 +231,12 @@ export const AUTO_DRAG = {
    * might suggest) so a fresh save (ECONOMY.STARTING_NEON: 50) can always afford the low
    * tier. Also the only bet amounts the mock matchmaking backend hosts/lists. */
   BET_TIERS: [10, 25, 50] as const,
-  /** Gross payout on a win against a real (League-matched) Player opponent is this many times
-   * the bet. */
+  /** Payout on a win against a real (League-matched) Player opponent: the whole pot (both
+   * bets). There is no fee or house cut in any race mode. */
   GROSS_WIN_MULTIPLIER_PLAYER: 2,
-  /** Gross payout on a win against the tougher "AI Racer" rival — bigger, since
+  /** Payout on a win against the tougher "AI Racer" rival — bigger, since
    * BOT_RIVAL_STAT_MULTIPLIER makes that win chance lower for the same car. */
   GROSS_WIN_MULTIPLIER_BOT: 2.6,
-  /** The Syndicate's cut of the gross payout on a win, either mode — light, since there's no
-   * timing skill here to reward, just the bet and opponent choice. */
-  SYSTEM_TAX_RATE: 0.05,
 
   /** "Average street racer" baseline that AI Racer's difficulty multiplier scales up from
    * below — Race vs Player no longer uses a flat baseline at all (real opponents' stats come
@@ -279,6 +276,13 @@ export const AUTO_DRAG = {
   FRONT_LOAD_CHANCE: 0.6,
   FRONT_LOAD_MULTIPLIER: 1.6,
 } as const;
+
+/** NEON paid to the winner of an Auto-Drag race (bot) or Race vs Player (player). The winner
+ * gets the full amount: no fee is taken. Shared by the client preview and the server payout. */
+export function getRacePayout(bet: number, mode: 'bot' | 'player'): number {
+  const multiplier = mode === 'bot' ? AUTO_DRAG.GROSS_WIN_MULTIPLIER_BOT : AUTO_DRAG.GROSS_WIN_MULTIPLIER_PLAYER;
+  return Math.round(bet * multiplier);
+}
 
 /** One sector of Smuggler's Run — the chance of clearing it, and the total payout multiplier
  * (applied to the entry fee) if the player cashes out immediately after clearing it. Chance
@@ -568,6 +572,17 @@ export function getBoostedScrapEarned(
     scrapPerSecond * normalSeconds
   );
 }
+
+/** NEON packs sold for Telegram Stars (XTR). The one source for the price the Shop shows, the
+ * invoice create-invoice.mts issues, and the amount telegram-webhook.mts checks before charging
+ * — so they can't drift apart. Each bigger pack is cheaper per NEON: 0.30 → 0.245 → 0.199 ⭐. */
+export const NEON_PACKS = [
+  { id: 'buy_neon_50', neon: 50, starsPrice: 15 },
+  { id: 'buy_neon_200', neon: 200, starsPrice: 49 },
+  { id: 'buy_neon_1000', neon: 1000, starsPrice: 199 },
+] as const;
+
+export type NeonPackId = (typeof NEON_PACKS)[number]['id'];
 
 /** The Shop's Exchange grid: premium $NEON converted into Garage-progression Scrap at a fixed
  * rate. One-way (Scrap can never convert back into $NEON) — this is a Scrap-progression relief

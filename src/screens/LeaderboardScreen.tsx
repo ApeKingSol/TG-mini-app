@@ -32,13 +32,17 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
   const myId = getTelegramUserId();
   const myRacesWon = useGameStore(state => state.racesWon);
 
+  const [myRank, setMyRank] = useState<number | null>(null);
+
   useEffect(() => {
-    fetch('/api/leaderboard')
+    // racesWon is server-owned, so the rank for it comes straight from the stored leaderboard.
+    fetch(`/api/leaderboard?wins=${encodeURIComponent(myRacesWon)}`)
       .then(res => { if (!res.ok) throw new Error("Network error"); return res.json(); })
       .then(data => {
         if (data.leaderboard) {
           setLeaderboard(data.leaderboard);
         }
+        setMyRank(typeof data.myRank === 'number' ? data.myRank : null);
       })
       .catch(console.error)
       .finally(() => setIsLoading(false));
@@ -81,6 +85,12 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
         <div className="mt-3 flex items-baseline justify-between border-t border-white/[0.06] pt-3">
           <span className="text-sm text-neutral-500">Your wins</span>
           <span className="font-mono text-sm tabular-nums text-neon-cyan">{myRacesWon}</span>
+        </div>
+        <div className="mt-2 flex items-baseline justify-between">
+          <span className="text-sm text-neutral-500">Your rank</span>
+          <span className="font-mono text-sm tabular-nums text-neon-cyan">
+            {myRank === null ? '—' : `#${myRank.toLocaleString()}`}
+          </span>
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import { ArrowLeft, Award, ChevronRight, Trophy, Gauge, Lock, Package, Radio, ty
 import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
 import {
   AUTO_DRAG,
+  getRacePayout,
   getCarStats,
   NEON_SYPHON,
   getNeonSyphonReward,
@@ -482,11 +483,8 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
 
   const canAffordBet = neon >= betAmount;
   const hostCanAfford = neon >= hostBetAmount;
-  const grossMultiplier =
-    raceMode === 'bot' ? AUTO_DRAG.GROSS_WIN_MULTIPLIER_BOT : AUTO_DRAG.GROSS_WIN_MULTIPLIER_PLAYER;
-  const grossPayout = Math.round(betAmount * grossMultiplier);
-  const tax = Math.round(grossPayout * AUTO_DRAG.SYSTEM_TAX_RATE);
-  const netPayout = grossPayout - tax;
+  // The winner gets the full payout — no fee in any race mode.
+  const winPayout = getRacePayout(betAmount, raceMode === 'bot' ? 'bot' : 'player');
 
   const pushPlayerFloat = (text: FloatEvent['text']) => {
     const id = crypto.randomUUID();
@@ -876,10 +874,7 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
               <div className="mt-4 flex items-center justify-between text-xs text-neutral-500">
                 <span>Win Payout</span>
                 <span className="text-right tabular-nums text-neon-cyan">
-                  +{netPayout} NEON{' '}
-                  <span className="text-neutral-600">
-                    (gross {grossPayout} − {AUTO_DRAG.SYSTEM_TAX_RATE * 100}% tax)
-                  </span>
+                  +{winPayout} NEON
                 </span>
               </div>
 
@@ -980,14 +975,9 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
                 className="text-center"
               >
                 {winner === 'player' ? (
-                  <>
-                    <p className="text-xs text-neutral-400">
-                      Gross {grossPayout} NEON − {tax} NEON tax
-                    </p>
-                    <p className="mt-1 font-display text-3xl font-bold tabular-nums text-neon-cyan">
-                      +{netPayout} NEON
-                    </p>
-                  </>
+                  <p className="font-display text-3xl font-bold tabular-nums text-neon-cyan">
+                    +{winPayout} NEON
+                  </p>
                 ) : (
                   <p className="font-display text-2xl font-bold text-red-400">
                     −{betAmount} NEON

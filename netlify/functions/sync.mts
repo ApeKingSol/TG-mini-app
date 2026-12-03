@@ -8,6 +8,7 @@ import {
   updateSave,
 } from './_shared/saves';
 import { supabase } from '../../server/supabase';
+import { updateWallet } from './_shared/leaderboard';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -56,7 +57,9 @@ export default async (req: Request) => {
         return jsonResponse({ error: 'body.state must include a numeric lastSaved' }, 400);
       }
 
+      let walletBefore: string | null = null;
       const outcome = await updateSave(user.id, (current, now) => {
+        walletBefore = current?.walletAddress ?? null;
         // Last-write-wins across devices: a push that isn't strictly newer than the stored save
         // is refused, and the caller adopts the stored one from the 409 body.
         if (!isNewerClientState(current, state)) {
@@ -68,6 +71,12 @@ export default async (req: Request) => {
       if (!outcome.ok) {
         const player = outcome.record ? toPlayerPayload(outcome.record) : null;
         return jsonResponse({ error: outcome.error, state: player?.state ?? null, player }, outcome.status);
+      }
+
+      // A ranked player who switched wallets: keep the leaderboard's copy current, since TON
+      // drops go to that address. Rare, so this costs nothing on ordinary pushes.
+      if ((outcome.record.racesWon ?? 0) > 0 && walletBefore !== (outcome.record.walletAddress ?? null)) {
+        await updateWallet(user.id, outcome.record.walletAddress ?? null);
       }
 
       if (supabase) {

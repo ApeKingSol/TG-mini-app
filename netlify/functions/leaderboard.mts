@@ -1,61 +1,21 @@
-import { getStore } from '../../server/mock-blobs';
+import { jsonResponse } from './_shared/saves';
+import { rankFor, readLeaderboard } from './_shared/leaderboard';
 
-const NO_CACHE_HEADERS = {
-  'content-type': 'application/json',
-  'cache-control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  pragma: 'no-cache',
-  expires: '0',
-};
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: NO_CACHE_HEADERS });
-}
-
+/** GET — the top 100 by racesWon, read from one stored record (see _shared/leaderboard.ts), so
+ * the cost doesn't grow with the number of players. `?wins=N` also returns the rank a player
+ * with N wins holds (pass your own server-owned racesWon), inside the top or not. */
 export default async (req: Request) => {
-  if (req.method !== 'GET') {
-    return new Response('Method Not Allowed', { status: 405 });
-  }
-
-  const savesStore = getStore({ name: 'game-saves', consistency: 'strong' });
-
+  if (req.method !== 'GET') return new Response('Method Not Allowed', { status: 405 });
   try {
-    const listResult = await savesStore.list();
-    const blobs = listResult.blobs;
-    
-    // We fetch in chunks to avoid overwhelming memory/limits, or just Promise.all
-    const users: { id: string, name: string, racesWon: number }[] = [];
-    
-    const batchSize = 100;
-    for (let i = 0; i < blobs.length; i += batchSize) {
-      const batch = blobs.slice(i, i + batchSize);
-      const results = await Promise.all(
-        batch.map(async (blob) => {
-          const data = await savesStore.get(blob.key, { type: 'json' });
-          if (data && typeof data === 'object') {
-            return {
-              id: blob.key,
-              name: (data as any).telegramFirstName || (data as any).telegramUsername || `Runner #${blob.key.slice(-4)}`,
-              racesWon: (data as any).racesWon || 0, walletAddress: (data as any).walletAddress || null,
-            };
-          }
-          return null;
-        })
-      );
-      
-      for (const res of results) {
-        if (res && res.racesWon > 0) {
-          users.push(res);
-        }
-      }
-    }
-
-    // Sort by racesWon descending
-    users.sort((a, b) => b.racesWon - a.racesWon);
-
-    // Top 100
-    const topUsers = users.slice(0, 100);
-
-    return jsonResponse({ leaderboard: topUsers });
+    const state = await readLeaderboard();
+    const winsParam = new URL(req.url).searchParams.get('wins');
+    const rankedPlayers = Object.values(state.counts).reduce((sum, n) => sum + n, 0);
+    return jsonResponse({
+      leaderboard: state.top,
+      rankedPlayers,
+      myRank: winsParam === null ? null : rankFor(state, Number(winsParam)),
+      updatedAt: state.updatedAt,
+    });
   } catch (err) {
     console.error('Error fetching leaderboard:', err);
     return jsonResponse({ error: 'Failed to load leaderboard' }, 500);

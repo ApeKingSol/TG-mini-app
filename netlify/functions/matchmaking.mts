@@ -1,9 +1,10 @@
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 import { getLeagueForTier, type LeagueId } from '../../src/game/config/carTiers';
-import { AUTO_DRAG, getCarStats } from '../../src/game/config/economy';
+import { AUTO_DRAG, getCarStats, getRacePayout } from '../../src/game/config/economy';
 import { randomUUID } from 'node:crypto';
 import { applyNeon, readSave, toPlayerPayload, updateSave } from './_shared/saves';
+import { recordWin } from './_shared/leaderboard';
 
 function getStatPower(stats: { topSpeed: number; acceleration: number; handling: number }): number {
   return stats.topSpeed + stats.acceleration + stats.handling;
@@ -11,8 +12,8 @@ function getStatPower(stats: { topSpeed: number; acceleration: number; handling:
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 /** An open race nobody accepted within this window is treated as abandoned (the host closed the
- * app without cancelling) and filtered out of browse results — it isn't deleted, just hidden, so
- * there's no background cleanup job to run. */
+ * app without cancelling): the next browse of its league (or the host's own status poll) closes
+ * it and refunds the bet, so there's no background cleanup job to run. */
 const RACE_STALE_MS = 10 * 60 * 1000;
 const MAX_WRITE_RETRIES = 5;
 
@@ -94,13 +95,22 @@ async function handleGet(req: Request, races: ReturnType<typeof getStore>): Prom
   const league = new URL(req.url).searchParams.get('league');
   if (!league) return jsonResponse({ error: 'league query param is required' }, 400);
 
+  // Only open races live under the league prefix: a matched race moves to `done:<id>` and a
+  // cancelled one is deleted, so this list is bounded by how many players are hosting right now
+  // (one open race per host), not by how many races were ever played.
   const { blobs } = await races.list({ prefix: `${league}:` });
   const records = await Promise.all(
-    blobs.map((blob) => races.get(blob.key, { type: 'json' }) as Promise<StoredRace | null>),
+    blobs.map(async (blob) => ({ key: blob.key, record: (await races.get(blob.key, { type: 'json' })) as StoredRace | null })),
   );
 
   const now = Date.now();
+  // Abandoned listings (host closed the app) are closed and refunded here, which also keeps the
+  // prefix from filling up with them.
+  const stale = records.filter(({ record }) => record?.status === 'open' && now - record.createdAt > RACE_STALE_MS);
+  await Promise.all(stale.slice(0, 20).map(({ key }) => closeOpenRaceAndRefund(races, key)));
+
   const challenges = records
+    .map(({ record }) => record)
     .filter((record): record is StoredRace => record !== null)
     .filter((record) => record.status === 'open')
     .filter((record) => now - record.createdAt <= RACE_STALE_MS)
@@ -114,6 +124,12 @@ async function handleGet(req: Request, races: ReturnType<typeof getStore>): Prom
  * instead of scanning every race that has ever been hosted across all four leagues. */
 function raceKey(league: LeagueId, id: string): string {
   return `${league}:${id}`;
+}
+
+/** Where a matched race moves to, outside every league prefix: the host still reads it by id
+ * (status poll), but browsing never lists it again. */
+function doneKey(id: string): string {
+  return `done:${id}`;
 }
 
 interface HostBody {
@@ -145,10 +161,6 @@ type PostBody = HostBody | StatusBody | AcceptBody | CancelBody;
  * bet can never be skipped and a payout or racesWon can never be self-reported. */
 const betLabel = (opponentName: string) => `Auto-Drag — Bet (vs ${opponentName})`;
 
-function netPayout(bet: number): number {
-  const gross = Math.round(bet * AUTO_DRAG.GROSS_WIN_MULTIPLIER_PLAYER);
-  return gross - Math.round(gross * AUTO_DRAG.SYSTEM_TAX_RATE);
-}
 
 /** Returns a still-open race's bet to its host and closes the race. Only succeeds (and only
  * refunds) if the race was still 'open' at the moment of the CAS write, so it can never refund a
@@ -161,6 +173,8 @@ async function closeOpenRaceAndRefund(races: ReturnType<typeof getStore>, key: s
     if (record.status !== 'open') return false;
     const result = await races.setJSON(key, { ...record, status: 'cancelled' }, { onlyIfMatch: existing.etag });
     if (!result.modified) continue;
+    // Closed for good — drop it so the league listing doesn't keep reading it.
+    await races.delete(key);
     await updateSave(record.hostId, (save, now) => {
       if (!save) return { error: 'no save', status: 404 };
       applyNeon(save, record.betAmount, 'Auto-Drag — Bet Refund', now);
@@ -220,9 +234,8 @@ async function findRaceById(
   races: ReturnType<typeof getStore>,
   matchId: string,
 ): Promise<{ key: string; record: StoredRace } | null> {
-  const leagues: LeagueId[] = ['street', 'pro', 'elite', 'legend'];
-  for (const league of leagues) {
-    const key = raceKey(league, matchId);
+  const keys = [...(['street', 'pro', 'elite', 'legend'] as LeagueId[]).map((league) => raceKey(league, matchId)), doneKey(matchId)];
+  for (const key of keys) {
     const record = (await races.get(key, { type: 'json' })) as StoredRace | null;
     if (record) return { key, record };
   }
@@ -321,16 +334,29 @@ async function handleAccept(
     return jsonResponse({ error: 'This match is no longer available.' }, 409);
   }
 
+  // Move the finished race out of the league listing (the host's status poll finds it by id).
+  await races.setJSON(doneKey(matched.id), matched);
+  await races.delete(found.key);
+
   const winnerId = matched.winnerId!;
-  const payout = netPayout(matched.betAmount);
+  const payout = getRacePayout(matched.betAmount, 'player');
   const winnerOpponentName = winnerId === matched.hostId ? user.firstName : matched.hostName;
-  await updateSave(winnerId, (save, now) => {
+  const winnerName = winnerId === matched.hostId ? matched.hostName : user.firstName;
+  const credited = await updateSave<number>(winnerId, (save, now) => {
     if (!save) return { error: 'no save', status: 404 };
     applyNeon(save, payout, `Auto-Drag — Win (vs ${winnerOpponentName})`, now);
     save.racesWon = (typeof save.racesWon === 'number' ? save.racesWon : 0) + 1;
     if (save.activeHostedRace?.key === found.key) save.activeHostedRace = null;
-    return { record: save, result: null };
+    return { record: save, result: save.racesWon as number };
   });
+  // The leaderboard is updated right where the win is counted.
+  if (credited.ok) {
+    const wallet = credited.record.walletAddress;
+    await recordWin(
+      { id: winnerId, name: winnerName, walletAddress: typeof wallet === 'string' && wallet ? wallet : null },
+      credited.result,
+    );
+  }
   if (winnerId !== matched.hostId) {
     await updateSave(matched.hostId, (save) => {
       if (!save || save.activeHostedRace?.key !== found.key) return { error: 'nothing to clear', status: 200 };

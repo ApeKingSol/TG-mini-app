@@ -21,6 +21,8 @@ import {
   isMegaOverclockActive,
   NEON_TO_SCRAP_RATE,
   NEON_EXCHANGE_PACKAGES,
+  NEON_PACKS,
+  type NeonPackId,
 } from '../game/config/economy';
 import { track } from '../utils/analytics';
 
@@ -32,7 +34,7 @@ interface ShopModalProps {
 
 /** One of the two Stars-purchasable boost tiers — see create-invoice.mts/telegram-webhook.mts
  * for the matching server-side item ids. */
-type BoostItem = 'overclock_24h' | 'mega_overclock_72h' | 'buy_neon_50' | 'buy_neon_200' | 'buy_neon_1000';
+type BoostItem = 'overclock_24h' | 'mega_overclock_72h' | NeonPackId;
 
 function formatDuration(ms: number): string {
   const totalMinutes = Math.max(0, Math.ceil(ms / 60000));
@@ -374,15 +376,11 @@ export function ShopModal({ onClose }: ShopModalProps) {
             Purchase premium currency with Telegram Stars.
           </p>
           <div className="mt-2 grid grid-cols-3 gap-2">
-            {[
-              { id: 'buy_neon_50', neon: 50, price: 15 },
-              { id: 'buy_neon_200', neon: 200, price: 49 },
-              { id: 'buy_neon_1000', neon: 1000, price: 499 }
-            ].map((pkg) => (
+            {NEON_PACKS.map((pkg) => (
               <motion.button
                 key={pkg.id}
                 type="button"
-                onClick={() => handleBuy(pkg.id as BoostItem)}
+                onClick={() => handleBuy(pkg.id)}
                 disabled={purchaseDisabled}
                 whileHover={!purchaseDisabled ? { scale: 1.05 } : undefined}
                 whileTap={!purchaseDisabled ? { scale: 0.95 } : undefined}
@@ -398,7 +396,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
                   ) : (
                     <Star className="h-3 w-3" fill="currentColor" />
                   )}
-                  {pkg.price}
+                  {pkg.starsPrice}
                 </div>
               </motion.button>
             ))}
