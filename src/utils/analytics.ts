@@ -24,7 +24,7 @@ export type AnalyticsEvent =
   // Session & onboarding — are players arriving, coming back, getting through the tutorial?
   | 'app_opened' // { is_new_player, start_param, offline_scrap }
   | 'screen_viewed' // { screen }
-  | 'tutorial_completed' // { replay }
+  | 'tutorial_completed' // { replay, skipped }
   | 'offline_earnings_collected' // { scrap, hit_cap }
   // Core loop — is the idle/merge loop being played?
   | 'scrap_tapped' // batched summary: { taps, crits, scrap }

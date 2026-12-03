@@ -1,156 +1,286 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { Car, ChevronRight, Gauge, Wallet, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
+import { Cog, Flag, Wrench, type LucideIcon } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ANTI_STALL, ECONOMY } from '../game/config/economy';
 
 interface OnboardingModalProps {
-  onComplete: () => void;
+  /** `skipped` is true when the player left before the last step. */
+  onComplete: (skipped: boolean) => void;
 }
 
-const STEPS = [
-  {
-    kicker: 'FTUE.01',
-    title: 'Welcome to the Grid',
-    body: 'Build your street machine from scrap, race through hostile circuits, and earn your way up the neon food chain.',
-    Icon: Car,
-    accent: 'cyan',
-  },
-  {
-    kicker: 'FTUE.02',
-    title: 'Scavenge & Upgrade',
-    body: 'Collect Scrap, tune your engine, reinforce parts, and turn every run into a faster, harder-hitting garage build.',
-    Icon: Wrench,
-    accent: 'amber',
-  },
-  {
-    kicker: 'FTUE.03',
-    title: 'Connect & Dominate',
-    body: 'Connect a TON wallet when you are ready to unlock Web3 rewards and take your Cyber-Garage identity beyond the app.',
-    Icon: Wallet,
-    accent: 'magenta',
-  },
-] as const;
+interface Step {
+  /** Same name and icon as the bottom-nav tab this step explains, so the player can find it. */
+  tab: string;
+  TabIcon: LucideIcon;
+  title: string;
+  body: string;
+  Visual: () => ReactNode;
+}
 
-const ACCENT_CLASSES = {
-  cyan: {
-    border: 'border-neon-cyan/60',
-    bg: 'bg-neon-cyan/10',
-    text: 'text-neon-cyan',
-    glow: 'shadow-[0_0_34px_rgba(0,240,255,0.22)]',
-    dot: 'bg-neon-cyan',
+const STEPS: Step[] = [
+  {
+    tab: 'Scrapyard',
+    TabIcon: Cog,
+    title: 'Salvage Scrap',
+    body: 'Tap the pile to collect Scrap. Upgrades there keep it coming in, even while the app is closed.',
+    Visual: ScrapyardVisual,
   },
-  amber: {
-    border: 'border-amber/60',
-    bg: 'bg-amber/10',
-    text: 'text-amber',
-    glow: 'shadow-[0_0_34px_rgba(255,149,0,0.18)]',
-    dot: 'bg-amber',
+  {
+    tab: 'Garage',
+    TabIcon: Wrench,
+    title: 'Build the car',
+    body: `Buy parts with Scrap and merge matching ones up to Lv.${ECONOMY.MAX_PART_LEVEL}. Drag it onto the car, hold the gas and let go in the green zone. Fill every slot to trade up to the next car.`,
+    Visual: GarageVisual,
   },
-  magenta: {
-    border: 'border-neon-magenta/60',
-    bg: 'bg-neon-magenta/10',
-    text: 'text-neon-magenta',
-    glow: 'shadow-[0_0_34px_rgba(255,46,230,0.2)]',
-    dot: 'bg-neon-magenta',
+  {
+    tab: 'Streets',
+    TabIcon: Flag,
+    title: 'Race for NEON',
+    body: 'Bet NEON in Auto-Drag, push your luck in Smuggler’s Run, or team up with other players in a Syndicate.',
+    Visual: StreetsVisual,
   },
-} as const;
+];
 
+const EASE = [0.22, 1, 0.36, 1] as const;
+const SWIPE_THRESHOLD = 48;
+
+/** Three-step intro, one step per bottom-nav tab. Shown on first launch and from the
+ * question mark on the Profile screen. The real game art carries each step; everything
+ * around it stays neutral so the picture and the one button read first. */
 export function OnboardingModal({ onComplete }: OnboardingModalProps) {
-  const [currentStep, setCurrentStep] = useState(0);
-  const step = STEPS[currentStep];
-  const accent = ACCENT_CLASSES[step.accent];
-  const isFinalStep = currentStep === STEPS.length - 1;
+  const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState(1);
+  const step = STEPS[index];
+  const isLast = index === STEPS.length - 1;
 
-  const handlePrimaryAction = () => {
-    if (isFinalStep) {
-      onComplete();
-      return;
-    }
-
-    setCurrentStep((value) => value + 1);
+  const go = (next: number) => {
+    if (next < 0 || next >= STEPS.length) return;
+    setDirection(next > index ? 1 : -1);
+    setIndex(next);
   };
 
+  const handleNext = () => {
+    if (isLast) onComplete(false);
+    else go(index + 1);
+  };
+
+  const handleDragEnd = (_: unknown, info: PanInfo) => {
+    if (info.offset.x < -SWIPE_THRESHOLD) go(index + 1);
+    else if (info.offset.x > SWIPE_THRESHOLD) go(index - 1);
+  };
+
+  // Keyboard support for desktop Telegram.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight') go(index + 1);
+      if (event.key === 'ArrowLeft') go(index - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   return (
-    <div
-      className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/95 backdrop-blur-xl"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-[99999] flex justify-center bg-bg-deep"
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(0,240,255,0.14),transparent_36%),radial-gradient(circle_at_bottom_right,rgba(255,149,0,0.12),transparent_34%)]" />
-      <div className="pointer-events-none absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(0,240,255,0.08)_1px,transparent_1px),linear-gradient(90deg,rgba(0,240,255,0.06)_1px,transparent_1px)] [background-size:28px_28px]" />
-
-      <section className="panel-cut relative w-full max-w-md overflow-hidden border border-neon-cyan/35 bg-bg-deep/95 shadow-[0_0_60px_rgba(0,0,0,0.75)]">
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-neon-cyan to-transparent" />
-        <div className="absolute inset-x-8 bottom-0 h-px bg-gradient-to-r from-transparent via-amber/70 to-transparent" />
-
-        <div className="relative p-5 sm:p-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-neon-cyan shadow-[0_0_12px_rgba(0,240,255,0.9)]" />
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-neutral-500">
-                Cyber-Garage Init
-              </p>
-            </div>
-            <Gauge className="h-4 w-4 text-amber" strokeWidth={1.75} />
-          </div>
-
-          <div className="mt-7 min-h-[300px]">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={step.title}
-                initial={{ opacity: 0, x: 26 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -26 }}
-                transition={{ duration: 0.24, ease: 'easeOut' }}
-                className="flex min-h-[300px] flex-col items-center text-center"
+      <div
+        className="flex w-full max-w-md flex-col px-4"
+        style={{
+          paddingTop: 'max(16px, env(safe-area-inset-top))',
+          paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+        }}
+      >
+        {/* Progress + skip */}
+        <div className="flex h-10 items-center gap-4">
+          <div className="flex flex-1 gap-1" aria-label={`Step ${index + 1} of ${STEPS.length}`}>
+            {STEPS.map((item, i) => (
+              <button
+                key={item.tab}
+                type="button"
+                onClick={() => go(i)}
+                aria-label={`Go to step ${i + 1}`}
+                className="flex h-6 flex-1 items-center outline-none"
               >
-                <div
-                  className={`flex h-20 w-20 items-center justify-center rounded-xl border ${accent.border} ${accent.bg} ${accent.glow}`}
-                >
-                  <step.Icon className={`h-10 w-10 ${accent.text}`} strokeWidth={1.5} />
-                </div>
-
-                <p className={`mt-6 font-mono text-[10px] font-bold uppercase tracking-[0.32em] ${accent.text}`}>
-                  {step.kicker}
-                </p>
-                <h2
-                  id="onboarding-title"
-                  className="mt-3 font-display text-2xl font-black uppercase tracking-wide text-neutral-100 drop-shadow-[0_0_18px_rgba(0,240,255,0.24)]"
-                >
-                  {step.title}
-                </h2>
-                <p className="mt-4 max-w-[19rem] text-sm font-medium leading-6 text-neutral-400">
-                  {step.body}
-                </p>
-
-                <div className="mt-auto flex items-center gap-2 pt-8" aria-label="Onboarding progress">
-                  {STEPS.map((item, index) => (
-                    <span
-                      key={item.title}
-                      className={`h-1.5 rounded-full transition-all duration-200 ${
-                        index === currentStep
-                          ? `w-8 ${accent.dot}`
-                          : index < currentStep
-                            ? 'w-3 bg-neutral-500'
-                            : 'w-3 bg-neutral-800'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </motion.div>
-            </AnimatePresence>
+                <span className="h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                  <motion.span
+                    className="block h-full origin-left rounded-full bg-neutral-200"
+                    initial={false}
+                    animate={{ scaleX: i <= index ? 1 : 0 }}
+                    transition={{ duration: 0.3, ease: EASE }}
+                  />
+                </span>
+              </button>
+            ))}
           </div>
-
-          <button
-            type="button"
-            onClick={handlePrimaryAction}
-            className={`mt-6 flex min-h-12 w-full items-center justify-center gap-2 border ${accent.border} ${accent.bg} px-4 py-3 font-display text-sm font-black uppercase tracking-[0.2em] ${accent.text} ${accent.glow} transition-colors active:scale-[0.99]`}
-          >
-            {isFinalStep ? 'Start Engine' : 'Next'}
-            <ChevronRight className="h-4 w-4" strokeWidth={2.5} />
-          </button>
+          {!isLast && (
+            <button
+              type="button"
+              onClick={() => onComplete(true)}
+              className="-mr-2 h-10 px-2 text-sm font-semibold text-neutral-500 transition-colors hover:text-neutral-300"
+            >
+              Skip
+            </button>
+          )}
         </div>
-      </section>
-    </div>
+
+        {/* Step content — swipeable */}
+        <motion.div
+          className="mt-4 flex flex-1 flex-col"
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.12}
+          onDragEnd={handleDragEnd}
+        >
+          <AnimatePresence mode="wait" custom={direction} initial={false}>
+            <motion.div
+              key={index}
+              custom={direction}
+              initial={{ opacity: 0, x: direction * 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: direction * -16 }}
+              transition={{ duration: 0.22, ease: EASE }}
+              className="flex flex-1 flex-col"
+            >
+              {/* Grows into the free height on tall phones, never shorter than 4:3-ish. */}
+              <div className="panel-cut relative max-h-[440px] min-h-[240px] w-full flex-1 overflow-hidden border border-white/[0.08] bg-bg-panel">
+                <step.Visual />
+              </div>
+
+              <div className="mt-8 flex items-center gap-2 text-neutral-500">
+                <step.TabIcon className="h-4 w-4" strokeWidth={1.75} />
+                <span className="text-sm font-semibold">{step.tab}</span>
+                <span className="ml-auto font-mono text-xs tabular-nums text-neutral-600">
+                  {index + 1}/{STEPS.length}
+                </span>
+              </div>
+              <h2
+                id="onboarding-title"
+                className="mt-3 font-display text-2xl font-semibold leading-tight text-neutral-100"
+              >
+                {step.title}
+              </h2>
+              <p className="mt-3 text-[17px] font-medium leading-6 text-neutral-400">{step.body}</p>
+            </motion.div>
+          </AnimatePresence>
+        </motion.div>
+
+        {/* Actions */}
+        <div className="mt-6 flex gap-3">
+          {index > 0 && (
+            <button
+              type="button"
+              onClick={() => go(index - 1)}
+              className="h-12 rounded-xl border border-white/[0.08] px-5 text-base font-semibold text-neutral-300 transition-colors active:bg-white/[0.04]"
+            >
+              Back
+            </button>
+          )}
+          <motion.button
+            type="button"
+            onClick={handleNext}
+            whileTap={{ scale: 0.98 }}
+            className="h-12 flex-1 rounded-xl bg-neon-cyan text-base font-bold text-bg-deep outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            {isLast ? 'Start' : 'Next'}
+          </motion.button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+/* ---- Step visuals: real game art on its own backdrop ------------------------------------- */
+
+function Backdrop({ src }: { src: string }) {
+  return (
+    <>
+      <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/30 to-black/80" />
+    </>
+  );
+}
+
+function ScrapyardVisual() {
+  return (
+    <>
+      <Backdrop src="/background-scrapyard.jpg" />
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div className="relative">
+          <img
+            src="/icon-scrap-tap.png"
+            alt="Scrap pile"
+            className="h-40 w-40 object-contain brightness-125 saturate-125"
+          />
+          {/* One tap, played once when the step opens: the pile gives, a number rises. */}
+          <motion.span
+            initial={{ opacity: 0, y: 0 }}
+            animate={{ opacity: [0, 1, 0], y: -40 }}
+            transition={{ duration: 1.1, delay: 0.5, ease: 'easeOut' }}
+            className="absolute left-1/2 top-4 -translate-x-1/2 font-display text-lg font-semibold text-neutral-100 tabular-nums"
+          >
+            +1
+          </motion.span>
+        </div>
+      </div>
+      <Caption>Tap the pile</Caption>
+    </>
+  );
+}
+
+function GarageVisual() {
+  const min = ANTI_STALL.TARGET_ZONE_MIN;
+  const max = ANTI_STALL.TARGET_ZONE_MAX;
+  return (
+    <>
+      <Backdrop src="/background_main.webp" />
+      <div className="absolute inset-x-0 top-0 bottom-14 flex items-center justify-center px-6">
+        <img src="/tier_1.webp" alt="Rustbucket Mk I" className="max-h-full w-full object-contain" />
+      </div>
+      {/* The same green zone the player meets on the Garage tachometer. */}
+      <div className="absolute inset-x-4 bottom-4">
+        <div className="mb-2 flex items-center justify-between font-mono text-xs text-neutral-400">
+          <span>RPM</span>
+          <span className="tabular-nums text-neutral-500">
+            Green zone {min}–{max}
+          </span>
+        </div>
+        <div className="relative h-2 rounded-full bg-white/[0.1]">
+          <div
+            className="absolute inset-y-0 rounded-full bg-emerald-400/70"
+            style={{ left: `${min}%`, width: `${max - min}%` }}
+          />
+          <motion.div
+            className="absolute -top-1 h-4 w-0.5 rounded-full bg-neutral-100"
+            initial={{ left: '8%' }}
+            animate={{ left: `${(min + max) / 2}%` }}
+            transition={{ duration: 1.2, delay: 0.3, ease: EASE }}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function StreetsVisual() {
+  return (
+    <>
+      <Backdrop src="/background-streets.jpg" />
+      <div className="absolute inset-x-0 top-0 bottom-10 flex items-center justify-center px-6">
+        <img src="/tier_8.webp" alt="Midnight Skyline" className="max-h-full w-full object-contain" />
+      </div>
+      <Caption>Auto-Drag · Smuggler’s Run · Syndicates</Caption>
+    </>
+  );
+}
+
+function Caption({ children }: { children: ReactNode }) {
+  return (
+    <p className="absolute inset-x-4 bottom-4 font-mono text-xs text-neutral-400">{children}</p>
   );
 }

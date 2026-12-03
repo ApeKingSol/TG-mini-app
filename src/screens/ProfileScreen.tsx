@@ -143,10 +143,10 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
             <button
               type="button"
               onClick={onReplayTutorial}
-              className="p-1 text-neutral-500 transition-colors hover:text-neon-cyan"
-              aria-label="Replay Tutorial"
+              className="-m-2 flex h-10 w-10 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:text-neutral-100 active:bg-white/[0.06]"
+              aria-label="How to play"
             >
-              <HelpCircle className="h-4 w-4" strokeWidth={2.5} />
+              <HelpCircle className="h-5 w-5" strokeWidth={1.75} />
             </button>
           )}
         </div>

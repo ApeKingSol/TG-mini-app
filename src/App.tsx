@@ -95,8 +95,8 @@ function App() {
     track('screen_viewed', { screen: activeOverlay ?? activeScreen });
   }, [activeScreen, activeOverlay]);
 
-  const handleTutorialComplete = () => {
-    track('tutorial_completed', { replay: forceTutorialOpen });
+  const handleTutorialComplete = (skipped: boolean) => {
+    track('tutorial_completed', { replay: forceTutorialOpen, skipped });
     completeTutorial();
     setForceTutorialOpen(false);
   };
