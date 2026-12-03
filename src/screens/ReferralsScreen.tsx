@@ -122,8 +122,8 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
       </div>
 
       {/* What an invite is worth — the two figures are the one rich moment on this screen. */}
-      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
-        <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Per friend at tier 5</p>
+      <div className="panel-cut border border-amber/50 bg-amber/[0.07] p-4">
+        <p className="font-mono text-xs uppercase tracking-wider text-amber">Per friend at tier 5</p>
         <div className="mt-2 flex items-baseline gap-6">
           <p className="font-display text-3xl font-bold tabular-nums text-neon-magenta">
             +{REFERRAL.MILESTONE_NEON_REWARD}
@@ -138,9 +138,9 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
       </div>
 
       {/* The Vault */}
-      <div className={`panel-cut border bg-bg-panel/90 p-4 ${canClaim ? 'border-toxic-green/50' : 'border-neutral-800'}`}>
+      <div className="panel-cut border border-toxic-green/50 bg-toxic-green/[0.07] p-4">
         <div className="flex items-center justify-between">
-          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Ready to claim</p>
+          <p className="font-mono text-xs uppercase tracking-wider text-toxic-green">Ready to claim</p>
           <p className="font-mono text-sm tabular-nums text-neutral-300">
             <span className={unclaimedNeon > 0 ? 'text-neon-magenta' : ''}>{unclaimedNeon.toLocaleString()} NEON</span>
             <span className="mx-2 text-neutral-700">·</span>
@@ -176,21 +176,21 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
 
       {/* Invite counts — invites themselves have no cap, only the Airdrop's "Invite 3 Friends"
          quest cares about a fixed count of 3, so these are both plain running totals. */}
-      <dl className="panel-cut flex flex-col gap-2 border border-neutral-800 bg-bg-panel/90 px-4 py-3">
+      <dl className="panel-cut flex flex-col gap-2 border border-neon-cyan/30 bg-neon-cyan/[0.05] px-4 py-3">
         <div className="flex items-baseline justify-between">
           <dt className="text-sm text-neutral-500">Friends at tier 5</dt>
-          <dd className="font-mono text-sm tabular-nums text-neutral-100">{validReferralsCount}</dd>
+          <dd className="font-mono text-sm tabular-nums text-neon-cyan">{validReferralsCount}</dd>
         </div>
         <div className="flex items-baseline justify-between">
           <dt className="text-sm text-neutral-500">Still below tier 5</dt>
-          <dd className="font-mono text-sm tabular-nums text-neutral-100">{pendingReferrals}</dd>
+          <dd className="font-mono text-sm tabular-nums text-amber">{pendingReferrals}</dd>
         </div>
       </dl>
 
       {/* Share */}
       {referralLink ? (
-        <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
-          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Your invite link</p>
+        <div className="panel-cut border border-neon-magenta/50 bg-neon-magenta/[0.08] p-4">
+          <p className="font-mono text-xs uppercase tracking-wider text-neon-magenta">Your invite link</p>
           <p className="mt-2 truncate rounded-lg border border-neutral-800 bg-black/30 px-3 py-2 font-mono text-xs text-neutral-400">
             {referralLink}
           </p>

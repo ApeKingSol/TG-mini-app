@@ -22,7 +22,7 @@ import { fetchMySyndicate, type Syndicate } from '../game/mock/syndicateApi';
 import { PlayerLobby, type LobbyView } from './PlayerLobby';
 import { SmugglersRun } from './SmugglersRun';
 import { SyndicateHub } from './SyndicateHub';
-import { DrivingCar, type DriveMode } from '../components/DrivingCar';
+import { DrivingCar, type DriveEvent, type DriveMode } from '../components/DrivingCar';
 import type { CarStats } from '../game/types';
 
 type RaceView = 'hub' | 'auto-drag' | 'smugglers-run';
@@ -83,7 +83,7 @@ function TheStreetsHub({
           onClick={() => onChangeTab('lone-wolf')}
           className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
             activeTab === 'lone-wolf'
-              ? 'border border-white/[0.08] bg-white/[0.07] text-neutral-100'
+              ? 'border border-neon-cyan/60 bg-neon-cyan/10 text-neon-cyan'
               : 'border border-transparent text-neutral-500'
           }`}
         >
@@ -94,7 +94,7 @@ function TheStreetsHub({
           onClick={() => onChangeTab('syndicates')}
           className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
             activeTab === 'syndicates'
-              ? 'border border-white/[0.08] bg-white/[0.07] text-neutral-100'
+              ? 'border border-amber/60 bg-amber/10 text-amber'
               : 'border border-transparent text-neutral-500'
           }`}
         >
@@ -110,14 +110,14 @@ function TheStreetsHub({
             icon={Gauge}
             title="Auto-Drag"
             subtitle="Bet NEON, your build races itself"
-            accentClass="text-neon-magenta"
+            accentClass="border-neon-magenta/40 bg-neon-magenta/[0.07] text-neon-magenta"
             onClick={onSelectAutoDrag}
           />
           <ModeCard
             icon={Package}
             title="Smuggler's Run"
             subtitle="Push through sectors or cash out"
-            accentClass="text-danger-red"
+            accentClass="border-danger-red/40 bg-danger-red/[0.07] text-danger-red"
             onClick={onSelectSmugglersRun}
           />
           <NeonSyphonCard />
@@ -170,9 +170,9 @@ function StreetCredPanel() {
   })();
 
   return (
-    <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+    <div className="panel-cut border border-neon-magenta/40 bg-neon-magenta/[0.07] p-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-neutral-400">
+        <div className="flex items-center gap-2 text-neon-magenta">
           <Award className="h-4 w-4" strokeWidth={1.75} />
           <p className="font-mono text-xs uppercase tracking-wider">Street cred</p>
         </div>
@@ -188,11 +188,11 @@ function StreetCredPanel() {
       <dl className="mt-3 flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-3">
           <dt className="text-sm text-neutral-500">League</dt>
-          <dd className="text-sm font-semibold text-neutral-100">{league.name}</dd>
+          <dd className="text-sm font-semibold text-neon-magenta">{league.name}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-3">
           <dt className="shrink-0 text-sm text-neutral-500">Syndicate</dt>
-          <dd className="truncate text-sm font-semibold text-neutral-100">{syndicateLabel}</dd>
+          <dd className="truncate text-sm font-semibold text-neon-magenta">{syndicateLabel}</dd>
         </div>
       </dl>
     </div>
@@ -215,22 +215,18 @@ function ModeCard({ icon: Icon, title, subtitle, accentClass, locked, onClick }:
       onClick={locked ? undefined : onClick}
       disabled={locked}
       whileTap={!locked ? { scale: 0.98 } : undefined}
-      className={`panel-cut flex min-h-[72px] items-center gap-4 border border-neutral-800 bg-bg-panel/90 px-4 text-left transition-colors active:bg-neutral-800/80 ${
-        locked ? 'cursor-not-allowed opacity-60' : ''
+      className={`panel-cut flex min-h-[72px] items-center gap-4 border px-4 text-left transition-colors ${
+        locked ? 'cursor-not-allowed border-neutral-800 bg-bg-panel/60 opacity-60' : (accentClass ?? 'border-neutral-800 bg-bg-panel/90')
       }`}
     >
-      <span
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] ${
-          accentClass ?? 'text-neutral-300'
-        }`}
-      >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-current/30 bg-black/20">
         <Icon className="h-5 w-5" strokeWidth={1.75} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">{title}</p>
+        <p className="font-display text-sm font-semibold uppercase tracking-wide">{title}</p>
         <p className="mt-0.5 text-sm text-neutral-500">{subtitle}</p>
       </div>
-      {!locked && <ChevronRight className="h-5 w-5 shrink-0 text-neutral-600" strokeWidth={1.75} />}
+      {!locked && <ChevronRight className="h-5 w-5 shrink-0 opacity-60" strokeWidth={1.75} />}
       {locked && (
         <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-neutral-700 bg-black/40 px-2 py-1 text-[10px] uppercase tracking-wider text-neutral-400">
           <Lock className="h-3 w-3" strokeWidth={2} />
@@ -287,13 +283,13 @@ function NeonSyphonCard() {
   };
 
   return (
-    <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+    <div className="panel-cut border border-neon-cyan/40 bg-neon-cyan/[0.06] p-4">
       <div className="flex items-center gap-4">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-neon-cyan">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-neon-cyan/30 bg-black/20 text-neon-cyan">
           <Radio className="h-5 w-5" strokeWidth={1.75} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neon-cyan">
             Neon Syphon
           </p>
           <p className="mt-0.5 text-sm text-neutral-500">
@@ -927,7 +923,7 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
                 label="Rival"
                 imageSrc={rivalCarImage}
                 progress={rivalProgress}
-                accentClass="text-neon-magenta"
+                accentClass="border-neon-magenta/40 bg-neon-magenta/[0.07] text-neon-magenta"
                 floats={rivalFloats}
                 isBoosting={rivalBoosting}
                 isRunning={raceState === 'racing'}
@@ -1016,16 +1012,30 @@ interface DragLaneProps {
 
 /** Car sprite width on the strip; the car's left edge travels from 0 to (lane width − this). */
 const DRAG_CAR_WIDTH_PX = 132;
+/** Progress points where the car changes gear — each one plays a short weight shift. */
+const GEAR_SHIFT_AT = [22, 48, 74];
+/** World scroll speed (px/s) under the car: launching, flat out, and on nitro. */
+const LANE_SPEED = { launch: 520, fast: 980, boost: 1500 };
 
 /** One lane of the drag strip. The car really travels the lane — from the start line to the
- * checkered finish, positioned by `progress` — while the lane markings rush past underneath, so
- * both "how far" and "how fast" read at once. A NITRO plays the car's boost (surge, nose up,
- * flame); a DRIFT plays one skid; otherwise it's flat out on the springs. */
+ * checkered finish, positioned by `progress` — while street lamps and lane markings stream
+ * past underneath at the car's speed (parallax: lamps at half speed), so both "how far" and
+ * "how fast" read at once. The car launches (squat), changes gear three times (nose dip),
+ * surges on NITRO, steps out on DRIFT and noses down under braking at the end. */
 function DragLane({ label, imageSrc, progress, accentClass, floats, isBoosting, isRunning }: DragLaneProps) {
   const laneRef = useRef<HTMLDivElement>(null);
+  const dashesRef = useRef<HTMLDivElement>(null);
+  const lampsRef = useRef<HTMLDivElement>(null);
   const [laneWidth, setLaneWidth] = useState(0);
   const [skidKey, setSkidKey] = useState(0);
+  const [event, setEvent] = useState<{ kind: DriveEvent; key: number }>({ kind: 'launch', key: 0 });
   const seenDriftIdsRef = useRef<Set<string>>(new Set());
+  const gearRef = useRef(0);
+  const wasRunningRef = useRef(false);
+  // after the line the car coasts for a moment (wheels still turning) while it brakes
+  const [isCoasting, setIsCoasting] = useState(false);
+
+  const playEvent = (kind: DriveEvent) => setEvent((current) => ({ kind, key: current.key + 1 }));
 
   useEffect(() => {
     const lane = laneRef.current;
@@ -1036,21 +1046,79 @@ function DragLane({ label, imageSrc, progress, accentClass, floats, isBoosting, 
   }, []);
 
   useEffect(() => {
-    for (const event of floats) {
-      if (event.text === 'DRIFT!' && !seenDriftIdsRef.current.has(event.id)) {
-        seenDriftIdsRef.current.add(event.id);
+    for (const floatEvent of floats) {
+      if (floatEvent.text === 'DRIFT!' && !seenDriftIdsRef.current.has(floatEvent.id)) {
+        seenDriftIdsRef.current.add(floatEvent.id);
         setSkidKey((key) => key + 1);
       }
     }
   }, [floats]);
 
+  // launch when the race starts, brake when it ends
+  useEffect(() => {
+    if (isRunning && !wasRunningRef.current) {
+      gearRef.current = 0;
+      playEvent('launch');
+    } else if (!isRunning && wasRunningRef.current) {
+      playEvent('brake');
+      setIsCoasting(true);
+      wasRunningRef.current = isRunning;
+      const timer = window.setTimeout(() => setIsCoasting(false), 700);
+      return () => window.clearTimeout(timer);
+    }
+    wasRunningRef.current = isRunning;
+  }, [isRunning]);
+
+  // gear changes
+  useEffect(() => {
+    if (!isRunning || isBoosting) return;
+    const nextShift = GEAR_SHIFT_AT[gearRef.current];
+    if (nextShift !== undefined && progress >= nextShift) {
+      gearRef.current += 1;
+      playEvent('shift');
+    }
+  }, [progress, isRunning, isBoosting]);
+
+  // world speed — eased toward a target every frame so launches spool up and the finish
+  // coasts down instead of snapping
+  const targetSpeedRef = useRef(0);
+  targetSpeedRef.current = !isRunning
+    ? 0
+    : isBoosting
+      ? LANE_SPEED.boost
+      : progress < 8
+        ? LANE_SPEED.launch
+        : LANE_SPEED.fast;
+
+  useEffect(() => {
+    let frame = 0;
+    let last = performance.now();
+    let speed = 0;
+    let offset = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const target = targetSpeedRef.current;
+      const rate = target > speed ? 2.6 : 1.6;
+      speed += (target - speed) * Math.min(1, dt * rate);
+      offset -= speed * dt;
+      if (dashesRef.current) dashesRef.current.style.backgroundPositionX = `${offset}px`;
+      if (lampsRef.current) lampsRef.current.style.backgroundPositionX = `${offset * 0.5}px`;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   const travel = Math.max(0, laneWidth - DRAG_CAR_WIDTH_PX);
   const carX = (Math.min(progress, 100) / 100) * travel;
   const mode: DriveMode = !isRunning
-    ? 'idle'
+    ? isCoasting
+      ? 'cruise'
+      : 'idle'
     : isBoosting
       ? 'boost'
-      : progress < 6
+      : progress < 8
         ? 'cruise'
         : 'fast';
 
@@ -1063,12 +1131,22 @@ function DragLane({ label, imageSrc, progress, accentClass, floats, isBoosting, 
         </span>
       </div>
       <div ref={laneRef} className="relative h-[92px]">
-        <div className="drag-lane" data-running={isRunning ? 'true' : 'false'} aria-hidden="true" />
+        <div className="drag-lane" aria-hidden="true">
+          <div ref={lampsRef} className="drag-lane__lamps" />
+          <div ref={dashesRef} className="drag-lane__dashes" />
+        </div>
         <div
           className="absolute bottom-2 left-0 will-change-transform"
           style={{ width: DRAG_CAR_WIDTH_PX, transform: `translateX(${carX}px)` }}
         >
-          <DrivingCar src={imageSrc} alt={label} mode={mode} skidKey={skidKey} />
+          <DrivingCar
+            src={imageSrc}
+            alt={label}
+            mode={mode}
+            event={event.kind}
+            eventKey={event.key}
+            skidKey={skidKey}
+          />
           <FloatingEvents events={floats} />
         </div>
       </div>

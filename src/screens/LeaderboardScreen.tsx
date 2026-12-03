@@ -68,9 +68,9 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
         <span className="w-16" aria-hidden="true" />
       </div>
 
-      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+      <div className="panel-cut border border-neon-cyan/40 bg-neon-cyan/[0.06] p-4">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neon-cyan">
             Top 10 win TON drops
           </p>
           <span className="shrink-0 font-mono text-xs text-amber">
@@ -80,7 +80,7 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
         <p className="mt-1 text-sm text-neutral-500">Rewards go to the wallet connected in your profile</p>
         <div className="mt-3 flex items-baseline justify-between border-t border-white/[0.06] pt-3">
           <span className="text-sm text-neutral-500">Your wins</span>
-          <span className="font-mono text-sm tabular-nums text-neutral-100">{myRacesWon}</span>
+          <span className="font-mono text-sm tabular-nums text-neon-cyan">{myRacesWon}</span>
         </div>
       </div>
 
@@ -104,7 +104,11 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
                 className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 ${
-                  isMe ? 'border-neon-cyan/50 bg-neon-cyan/[0.06]' : 'border-neutral-800 bg-bg-panel/90'
+                  isMe
+                    ? 'border-neon-cyan/60 bg-neon-cyan/[0.12]'
+                    : isTop10
+                      ? 'border-neon-cyan/30 bg-neon-cyan/[0.05]'
+                      : 'border-neutral-800 bg-bg-panel/90'
                 }`}
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/40 font-display font-bold">

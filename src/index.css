@@ -174,6 +174,8 @@ body,
     border-top-color: inherit;
     transform-origin: 0 0;
     pointer-events: none;
+    /* above any full-bleed child (e.g. the avatar photo filling the profile button) */
+    z-index: 2;
   }
   /* top-left cut: from (0, cut) up to (cut, 0) */
   .panel-cut::before,
@@ -359,34 +361,30 @@ body,
 }
 
 /* --- Driving cars (src/components/DrivingCar.tsx) ----------------------------------------
-   One motion system for every car in the game. A mode only changes these variables, so going
-   from idle to flat out changes how the same suspension moves instead of swapping in a
-   different animation. Everything animates transform/opacity only. */
+   One motion system for every car. A mode only changes these variables. While moving, the body
+   stays planted — speed comes from the wheels turning, streaks and the world scrolling (owned
+   by each scene), plus one-off weight shifts (launch / gear shift / brake / boost / skid / hit).
+   Everything animates transform, opacity or filter only. --ground is set inline from the
+   car's real wheel positions. */
 .drive-car {
   position: relative;
-  --sway-dur: 2.8s;
-  --sway-y: 0.8px;
-  --sway-r: 0.15deg;
+  --wheel-dur: 0.5s;
+  --wheel-state: paused;
+  --wheel-blur: 0px;
   --streak-o: 0;
   --streak-dur: 0.6s;
   --puff-o: 0.45;
   --puff-dur: 1.8s;
   --puff-color: 150, 150, 160;
-  /* where the tyres meet the ground / where the tailpipe is, as a share of the sprite box —
-     the tier sprites are all drawn on the same 1024x572 canvas with wheels on this line */
-  --ground: 74%;
   --pipe-x: 8%;
   --pipe-y: 64%;
 }
 .drive-car[data-mode='parked'] {
-  --sway-y: 0px;
-  --sway-r: 0deg;
   --puff-o: 0;
 }
 .drive-car[data-mode='cruise'] {
-  --sway-dur: 0.9s;
-  --sway-y: 1.2px;
-  --sway-r: 0.3deg;
+  --wheel-state: running;
+  --wheel-dur: 0.55s;
   --streak-o: 0.35;
   --streak-dur: 0.7s;
   --puff-o: 0.35;
@@ -394,56 +392,138 @@ body,
 }
 .drive-car[data-mode='fast'],
 .drive-car[data-mode='boost'] {
-  --sway-dur: 0.46s;
-  --sway-y: 1.6px;
-  --sway-r: 0.45deg;
+  --wheel-state: running;
+  --wheel-dur: 0.24s;
+  --wheel-blur: 0.6px;
   --streak-o: 0.75;
   --streak-dur: 0.42s;
   --puff-o: 0.3;
   --puff-dur: 0.7s;
 }
 .drive-car[data-mode='boost'] {
+  --wheel-dur: 0.16s;
+  --wheel-blur: 1px;
   --streak-o: 1;
   --streak-dur: 0.3s;
 }
 .drive-car[data-mode='stalled'] {
-  --sway-y: 0px;
-  --sway-r: 0deg;
   --puff-o: 0.7;
   --puff-dur: 2.4s;
   --puff-color: 40, 40, 44;
 }
 
-/* body: suspension — rises a touch, dips, settles; pivots near the rear axle */
+/* body: planted while moving; only an idling engine lets it settle softly on the springs */
 .drive-car__body {
+  position: relative;
   transform-origin: 30% var(--ground);
-  animation: drive-sway var(--sway-dur) ease-in-out infinite;
   transition: filter 0.5s ease-out;
+}
+.drive-car[data-mode='idle'] .drive-car__body {
+  animation: drive-idle 2.8s ease-in-out infinite;
 }
 .drive-car[data-mode='stalled'] .drive-car__body {
   filter: grayscale(0.85) brightness(0.55);
 }
-@keyframes drive-sway {
+@keyframes drive-idle {
   0%,
   100% {
-    transform: translateY(0) rotate(0deg);
+    transform: translateY(0);
   }
-  32% {
-    transform: translateY(calc(var(--sway-y) * -1)) rotate(calc(var(--sway-r) * -1));
-  }
-  68% {
-    transform: translateY(calc(var(--sway-y) * 0.5)) rotate(var(--sway-r));
+  50% {
+    transform: translateY(-0.6px);
   }
 }
 
-/* pitch: nitro surge — the car squats on its rear wheels and lunges forward */
+/* wheels: a round window onto the sprite, rotating clockwise (the car faces right) */
+.drive-car__wheel {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  filter: blur(var(--wheel-blur));
+  animation: drive-wheel var(--wheel-dur) linear infinite;
+  animation-play-state: var(--wheel-state);
+  transition: filter 0.3s ease-out;
+}
+.drive-car__wheel img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  pointer-events: none;
+}
+.drive-car[data-reverse='true'] .drive-car__wheel {
+  animation-direction: reverse;
+}
+@keyframes drive-wheel {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* pitch: nitro surge — squats on the rear wheels and lunges forward */
 .drive-car__pitch {
   position: relative;
-  transform-origin: 30% var(--ground);
+  transform-origin: 25% var(--ground);
   transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .drive-car[data-mode='boost'] .drive-car__pitch {
   transform: translateX(6%) rotate(-2.5deg);
+}
+
+/* one-off weight shifts */
+.drive-car__event[data-event='launch'] {
+  transform-origin: 25% var(--ground);
+  animation: drive-launch 0.75s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes drive-launch {
+  0% {
+    transform: rotate(0deg);
+  }
+  22% {
+    transform: rotate(-2.4deg);
+  }
+  60% {
+    transform: rotate(-0.5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+.drive-car__event[data-event='shift'] {
+  transform-origin: 50% var(--ground);
+  animation: drive-shift 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+@keyframes drive-shift {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  30% {
+    transform: translateX(-1.5%) rotate(0.9deg);
+  }
+  65% {
+    transform: translateX(0.5%) rotate(-0.6deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+.drive-car__event[data-event='brake'] {
+  transform-origin: 75% var(--ground);
+  animation: drive-brake 0.7s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+@keyframes drive-brake {
+  0% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(1.8deg);
+  }
+  65% {
+    transform: rotate(-0.4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
 /* yaw: one skid — the rear steps out, catches, settles */
@@ -469,12 +549,11 @@ body,
   }
 }
 
-/* hit: one impact — knocked back and up, the springs bring it home */
+/* hit: knocked back, springs return. --hit-dir: 1 right, -1 left */
 .drive-car__hit.is-hit {
   transform-origin: 50% var(--ground);
   animation: drive-hit 0.42s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-/* --hit-dir: 1 knocks it right, -1 knocks it left (set from the tap side) */
 @keyframes drive-hit {
   0% {
     transform: translate(0, 0) rotate(0deg);
@@ -493,27 +572,15 @@ body,
   }
 }
 
-/* ground shadow — contracts a little as the body lifts */
+/* ground shadow, at the real tyre line */
 .drive-car__shadow {
   position: absolute;
   left: 10%;
   right: 8%;
-  top: calc(var(--ground) - 5%);
-  height: 10%;
+  top: calc(var(--ground) - 4%);
+  height: 9%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0) 70%);
-  animation: drive-shadow var(--sway-dur) ease-in-out infinite;
-}
-@keyframes drive-shadow {
-  0%,
-  100% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-  32% {
-    transform: scaleX(0.97);
-    opacity: 0.85;
-  }
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0) 70%);
 }
 
 /* speed streaks — thin air lines peeling off behind the car */
@@ -643,31 +710,28 @@ body,
     linear-gradient(to right, rgba(255, 255, 255, 0.5) 0 2px, transparent 2px) 12px 0 / 100% 100% no-repeat,
     linear-gradient(180deg, #15161b 0%, #101115 55%, #0c0d10 100%);
 }
-/* lane centre dashes — sit low, where the tyres are */
-.drag-lane::before {
-  content: '';
+/* street lamps — thin posts with a warm head, scrolled at half the road speed (parallax) */
+.drag-lane__lamps {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 22%;
+  top: 0;
+  height: 70%;
+  background:
+    radial-gradient(circle at 70px 7px, rgba(255, 196, 120, 0.55) 0 2px, rgba(255, 196, 120, 0) 6px),
+    linear-gradient(to right, transparent 69px, rgba(255, 255, 255, 0.09) 69px 71px, transparent 71px);
+  background-size: 160px 100%;
+  background-repeat: repeat-x;
+}
+/* lane centre dashes — sit low, where the tyres are; scrolled from JS at the car's speed */
+.drag-lane__dashes {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20%;
   height: 2px;
-  background: repeating-linear-gradient(
-    to right,
-    rgba(255, 255, 255, 0.16) 0 20px,
-    transparent 20px 44px
-  );
+  background: repeating-linear-gradient(to right, rgba(255, 255, 255, 0.2) 0 20px, transparent 20px 44px);
   background-size: 44px 2px;
-}
-.drag-lane[data-running='true']::before {
-  animation: drag-lane-dash 0.22s linear infinite;
-}
-@keyframes drag-lane-dash {
-  from {
-    background-position-x: 0;
-  }
-  to {
-    background-position-x: -44px;
-  }
 }
 /* checkered finish */
 .drag-lane::after {
@@ -679,11 +743,6 @@ body,
   width: 10px;
   opacity: 0.75;
   background: repeating-conic-gradient(#e7e7ea 0 25%, #18191d 0 50%) 0 0 / 10px 10px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .drag-lane[data-running='true']::before {
-    animation: none;
-  }
 }
 
 /* --- Smuggler's Run road + chase (SmugglersRun CarStage) ---------------------------------- */

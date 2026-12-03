@@ -39,6 +39,8 @@ const CAR_INSTALLATION_ZONE_ID = 'car-installation-zone';
 // a spring that overshoots a hair and settles reads as weight coming to a stop.
 const CAR_SLIDE_INITIAL = { x: '-120%', opacity: 0 };
 const CAR_SLIDE_INITIAL_FROM_RIGHT = { x: '120%', opacity: 0 };
+const CAR_ARRIVE_MS = 800;
+const CAR_EXIT_MS = 550;
 const CAR_SLIDE_ANIMATE = {
   x: 0,
   opacity: 1,
@@ -47,7 +49,7 @@ const CAR_SLIDE_ANIMATE = {
 const CAR_SLIDE_EXIT = {
   x: '130%',
   opacity: 0,
-  transition: { x: { duration: 0.55, ease: [0.55, 0, 0.9, 0.4] }, opacity: { duration: 0.2, delay: 0.35 } },
+  transition: { x: { duration: CAR_EXIT_MS / 1000, ease: [0.55, 0, 0.9, 0.4] }, opacity: { duration: 0.2, delay: 0.35 } },
 } as const;
 
 function formatCountdown(totalSeconds: number): string {
@@ -187,9 +189,9 @@ export function GarageScreen({ carEntryFrom = 'left' }: { carEntryFrom?: 'left' 
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('openLeaderboard'))}
           whileTap={{ scale: 0.96 }}
-          className="panel-cut-sm flex h-10 items-center justify-center gap-2 border border-neutral-700 bg-bg-panel/90 font-mono text-xs font-semibold tracking-wider text-neutral-200 transition-colors active:bg-neutral-800"
+          className="panel-cut-sm flex h-10 items-center justify-center gap-2 border border-neon-magenta/50 bg-neon-magenta/10 font-mono text-xs font-semibold tracking-wider text-neon-magenta transition-colors active:bg-neon-magenta/20"
         >
-          <Trophy className="h-4 w-4 text-neutral-400" strokeWidth={1.75} />
+          <Trophy className="h-4 w-4" strokeWidth={1.75} />
           EARN
         </motion.button>
         <motion.button
@@ -198,14 +200,11 @@ export function GarageScreen({ carEntryFrom = 'left' }: { carEntryFrom?: 'left' 
           whileTap={{ scale: 0.96 }}
           className={`panel-cut-sm flex h-10 items-center justify-center gap-2 border font-mono text-xs font-semibold tracking-wider transition-colors ${
             isDailyRewardReady
-              ? 'border-amber/70 bg-amber/10 text-amber'
-              : 'border-neutral-700 bg-bg-panel/90 text-neutral-200 active:bg-neutral-800'
+              ? 'border-amber bg-amber/15 text-amber'
+              : 'border-amber/50 bg-amber/10 text-amber active:bg-amber/20'
           }`}
         >
-          <Gift
-            className={`h-4 w-4 ${isDailyRewardReady ? 'text-amber' : 'text-neutral-400'}`}
-            strokeWidth={1.75}
-          />
+          <Gift className="h-4 w-4" strokeWidth={1.75} />
           DAILY
           {isDailyRewardReady && (
             <span className="h-1.5 w-1.5 rounded-full bg-amber" aria-label="Reward ready" />
@@ -215,9 +214,9 @@ export function GarageScreen({ carEntryFrom = 'left' }: { carEntryFrom?: 'left' 
           type="button"
           onClick={() => setIsShopOpen(true)}
           whileTap={{ scale: 0.96 }}
-          className="panel-cut-sm flex h-10 items-center justify-center gap-2 border border-neutral-700 bg-bg-panel/90 font-mono text-xs font-semibold tracking-wider text-neutral-200 transition-colors active:bg-neutral-800"
+          className="panel-cut-sm flex h-10 items-center justify-center gap-2 border border-neon-cyan/50 bg-neon-cyan/10 font-mono text-xs font-semibold tracking-wider text-neon-cyan transition-colors active:bg-neon-cyan/20"
         >
-          <Store className="h-4 w-4 text-neutral-400" strokeWidth={1.75} />
+          <Store className="h-4 w-4" strokeWidth={1.75} />
           SHOP
         </motion.button>
       </div>
@@ -371,6 +370,24 @@ const CarInstallationZone = memo(function CarInstallationZone({
 }: CarInstallationZoneProps) {
   const { setNodeRef, isOver } = useDroppable({ id: CAR_INSTALLATION_ZONE_ID });
   const upgradesRemaining = Math.max(0, upgradesRequired - upgradesInstalled);
+  // The car rolls in with its wheels turning, then brakes and sits idling once it stops.
+  const [arrivedTier, setArrivedTier] = useState<number | null>(null);
+  const [arrivals, setArrivals] = useState(0);
+  // The drive-in spring reaches the spot at ~0.8s and then only settles by a pixel or two, so the
+  // car "stops" (wheels still, nose dips under braking) at that moment rather than when the
+  // spring's long tail finally reports complete.
+  // On a trade-in the old car has to drive off first (AnimatePresence mode="wait"), so the new
+  // one starts its drive-in that much later.
+  const isFirstCarRef = useRef(true);
+  useEffect(() => {
+    const delay = isFirstCarRef.current ? CAR_ARRIVE_MS : CAR_ARRIVE_MS + CAR_EXIT_MS;
+    isFirstCarRef.current = false;
+    const timer = window.setTimeout(() => {
+      setArrivedTier(carTier);
+      setArrivals((count) => count + 1);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [carTier]);
 
   return (
     // No background fill or box-shadow here on purpose: a `drop-shadow`/`shadow-*` glow
@@ -426,7 +443,14 @@ const CarInstallationZone = memo(function CarInstallationZone({
           exit={CAR_SLIDE_EXIT}
           className="mx-auto w-full max-w-sm"
         >
-          <DrivingCar src={getCarTier(carTier).image} alt={carName} mode="idle" />
+          <DrivingCar
+            src={getCarTier(carTier).image}
+            alt={carName}
+            mode={arrivedTier === carTier ? 'idle' : 'cruise'}
+            reverse={carEntryFrom === 'right' && arrivedTier !== carTier}
+            event="brake"
+            eventKey={arrivals}
+          />
         </motion.div>
       </AnimatePresence>
     </div>
@@ -439,12 +463,11 @@ const CarInstallationZone = memo(function CarInstallationZone({
 const STATS_PANEL_DISPLAY_MAX = 300;
 
 const STAT_DISPLAY_ORDER: { key: keyof CarStats; label: string; colorClass: string }[] = [
-  // One neutral fill for all four: they're the same kind of measure on the same scale, so
-  // giving each its own hue only made the panel look like a rainbow without saying more.
-  { key: 'topSpeed', label: 'Speed', colorClass: 'bg-neutral-300' },
-  { key: 'acceleration', label: 'Accel', colorClass: 'bg-neutral-300' },
-  { key: 'durability', label: 'HP', colorClass: 'bg-neutral-300' },
-  { key: 'handling', label: 'Handling', colorClass: 'bg-neutral-300' },
+  // Each stat keeps its own color so it can be found at a glance across screens.
+  { key: 'topSpeed', label: 'Speed', colorClass: 'bg-neon-cyan' },
+  { key: 'acceleration', label: 'Accel', colorClass: 'bg-neon-magenta' },
+  { key: 'durability', label: 'HP', colorClass: 'bg-toxic-green' },
+  { key: 'handling', label: 'Handling', colorClass: 'bg-amber' },
 ];
 
 function StatsPanel({ stats }: { stats: CarStats }) {

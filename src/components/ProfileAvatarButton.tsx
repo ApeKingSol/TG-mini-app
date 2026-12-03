@@ -23,23 +23,28 @@ export function ProfileAvatarButton({ photoUrl, onClick }: ProfileAvatarButtonPr
       type="button"
       onClick={onClick}
       aria-label="Player Profile"
-      className="panel-cut-sm absolute right-0 top-0 z-[1001] flex h-11 w-12 flex-col items-center justify-center gap-1 border border-neon-cyan/50 bg-neon-cyan/10 text-neon-cyan transition-colors active:bg-neon-cyan/20"
+      className={`panel-cut-sm absolute right-0 top-0 z-[1001] flex h-11 w-12 flex-col items-center justify-center gap-1 overflow-hidden border border-neon-cyan/50 text-neon-cyan transition-colors ${
+        showPhoto ? 'bg-black' : 'bg-neon-cyan/10 active:bg-neon-cyan/20'
+      }`}
     >
-      {/* Same anatomy as AirdropEntryButton on the opposite corner — 16px glyph over an 8px
-         label — so the two header buttons read as one matched pair. */}
+      {/* Same 48×44 box as AirdropEntryButton. With a Telegram photo the avatar fills the whole
+         button (cropped, never stretched); without one it falls back to the same glyph-over-label
+         anatomy as Airdrop, so the two corners always match. */}
       {showPhoto ? (
         <img
           src={photoUrl}
           alt=""
-          className="h-4 w-4 rounded-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover"
           onError={() => setFailedToLoad(true)}
         />
       ) : (
-        <UserRound className="h-4 w-4" strokeWidth={1.75} />
+        <>
+          <UserRound className="h-4 w-4" strokeWidth={1.75} />
+          <span className="font-mono text-[8px] font-semibold uppercase leading-none tracking-wide">
+            Profile
+          </span>
+        </>
       )}
-      <span className="font-mono text-[8px] font-semibold uppercase leading-none tracking-wide">
-        Profile
-      </span>
     </button>
   );
 }

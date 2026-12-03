@@ -647,7 +647,7 @@ function BossPortrait({
       hitKey={hitKey}
       onImageError={onError}
       className={className}
-      style={{ '--ground': '87%', '--pipe-y': '70%', '--hit-dir': hitDirection } as CSSProperties}
+      style={{ '--pipe-y': '70%', '--hit-dir': hitDirection } as CSSProperties}
     />
   );
 }

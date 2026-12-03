@@ -62,12 +62,12 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
         <span className="w-10" aria-hidden="true" />
       </div>
 
-      <div className="panel-cut flex items-center gap-4 border border-neutral-800 bg-bg-panel/90 p-4">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-neon-magenta">
+      <div className="panel-cut flex items-center gap-4 border border-neon-magenta/40 bg-neon-magenta/[0.08] p-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-neon-magenta/30 bg-black/20 text-neon-magenta">
           <Rocket className="h-5 w-5" strokeWidth={1.75} />
         </span>
         <div className="min-w-0">
-          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neon-magenta">
             $NEON TGE coming soon
           </p>
           <p className="mt-0.5 text-sm text-neutral-500">Complete every quest to qualify for the airdrop</p>
@@ -215,15 +215,19 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
 
   return (
     <div
-      className={`panel-cut border bg-bg-panel/90 p-4 ${
-        isComplete && !isClaimed ? 'border-neon-magenta/50' : 'border-neutral-800'
+      className={`panel-cut border p-4 ${
+        isClaimed
+          ? 'border-toxic-green/40 bg-toxic-green/[0.06]'
+          : isComplete
+            ? 'border-neon-magenta/50 bg-neon-magenta/[0.08]'
+            : 'border-neutral-800 bg-bg-panel/90'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p
             className={`font-display text-sm font-semibold uppercase tracking-wide ${
-              isClaimed ? 'text-neutral-500' : 'text-neutral-100'
+              isClaimed ? 'text-toxic-green' : isComplete ? 'text-neon-magenta' : 'text-neutral-100'
             }`}
           >
             {quest.title}
@@ -232,7 +236,7 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
         </div>
         <span
           className={`shrink-0 text-right font-mono text-sm tabular-nums ${
-            isClaimed ? 'text-neutral-500' : 'text-neon-magenta'
+            isClaimed ? 'text-toxic-green/70' : 'text-neon-magenta'
           }`}
         >
           +{rewardLabel}
@@ -243,7 +247,7 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
       <div className="mt-3 flex items-center gap-3">
         <div className="h-1 flex-1 overflow-hidden rounded-full bg-neutral-800">
           <motion.div
-            className={`h-full rounded-full ${isClaimed ? 'bg-neutral-600' : barColorClass}`}
+            className={`h-full rounded-full ${barColorClass}`}
             animate={{ width: `${fillPercent}%` }}
             transition={{ duration: 0.4, ease: 'easeOut' }}
           />

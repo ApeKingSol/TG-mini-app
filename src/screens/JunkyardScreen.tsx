@@ -88,16 +88,16 @@ export function JunkyardScreen() {
 
   const handleTapArea = (event: React.MouseEvent<HTMLButtonElement>) => {
     const result = handleTap();
-    // A hit on a heap of metal gives where it was struck: the pile pivots on its base so the
-    // tapped side dips, its top leans into the blow, and it squashes — more when struck near
-    // the top — then springs back past rest and settles. Crits hit harder. Restarted on every
-    // tap so fast tapping keeps landing fresh impacts.
+    // A hit knocks the heap away from where it was struck: tap its right side and it rocks
+    // left (and vice versa), its top leaning away from the blow, and it squashes — more when
+    // struck near the top — then springs back past rest and settles. Crits hit harder.
+    // Restarted on every tap so fast tapping keeps landing fresh impacts.
     const pileRect = event.currentTarget.getBoundingClientRect();
     const hitX = clamp(((event.clientX - pileRect.left) / pileRect.width) * 2 - 1, -1, 1);
     const hitY = clamp(((event.clientY - pileRect.top) / pileRect.height) * 2 - 1, -1, 1);
     const force = result.isCrit ? 1.5 : 1;
-    const tilt = hitX * 7 * force;
-    const lean = -hitX * 6 * force;
+    const tilt = -hitX * 7 * force;
+    const lean = hitX * 6 * force;
     const squash = (0.05 + 0.05 * Math.max(0, -hitY)) * force;
     void pileControls.start({
       rotate: [0, tilt, -tilt * 0.3, 0],

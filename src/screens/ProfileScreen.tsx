@@ -152,8 +152,8 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
         </div>
       </div>
 
-      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4 text-center">
-        <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">
+      <div className="panel-cut border border-neon-magenta/40 bg-neon-magenta/[0.08] p-4 text-center">
+        <p className="font-mono text-xs uppercase tracking-wider text-neon-magenta/80">
           NEON balance
         </p>
         <p className="mt-1 font-display text-3xl font-bold tabular-nums text-neon-magenta">
@@ -162,8 +162,8 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
       </div>
 
       <div className={hasWallet ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
-        <div className="panel-cut flex flex-col items-center justify-center gap-3 border border-neutral-800 bg-bg-panel/90 p-4">
-          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">TON wallet</p>
+        <div className="panel-cut flex flex-col items-center justify-center gap-3 border border-neon-cyan/40 bg-neon-cyan/[0.06] p-4">
+          <p className="font-mono text-xs uppercase tracking-wider text-neon-cyan">TON wallet</p>
           {hasWallet ? (
             // Same card, same address, on every device — storeWalletAddress is the one synced,
             // cross-device value, so this never depends on whether *this* device is the one that
@@ -233,7 +233,7 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
                   </div>
                   <span
                     className={`font-mono text-sm tabular-nums ${
-                      entry.amount >= 0 ? 'text-toxic-green/90' : 'text-neutral-400'
+                      entry.amount >= 0 ? 'text-toxic-green' : 'text-danger-red'
                     }`}
                   >
                     {entry.amount >= 0 ? '+' : ''}

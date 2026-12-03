@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Check, ShieldCheck, Siren, Skull, TriangleAlert, X } from 'lucide-react';
-import { DrivingCar, type DriveMode } from '../components/DrivingCar';
+import { DrivingCar, type DriveEvent, type DriveMode } from '../components/DrivingCar';
 import { useGameStore } from '../game/store/GameStore';
 import { SMUGGLERS_RUN, type SmugglersRunSector } from '../game/config/economy';
 import { getCarTier } from '../game/config/carTiers';
@@ -159,7 +159,7 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
         </span>
       </div>
 
-      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+      <div className="panel-cut border border-danger-red/30 bg-danger-red/[0.05] p-4">
         <CarStage carImage={carImage} gameState={gameState} currentSector={currentSector} />
         <div className="mt-3">
           <SectorTrack currentSector={currentSector} gameState={gameState} />
@@ -268,6 +268,15 @@ function CarStage({ carImage, gameState, currentSector }: CarStageProps) {
     if (isBusted) setSkidKey((key) => key + 1);
   }, [isBusted]);
 
+  // Weight shifts: squat as it floors it into a sector, nose dips as it eases off once the
+  // sector is cleared or it's forced to stop.
+  const [driveEvent, setDriveEvent] = useState<{ kind: DriveEvent; key: number }>({ kind: 'launch', key: 0 });
+  useEffect(() => {
+    const kind: DriveEvent | null =
+      gameState === 'rolling' ? 'launch' : gameState === 'decision' || gameState === 'busted' ? 'brake' : null;
+    if (kind) setDriveEvent((current) => ({ kind, key: current.key + 1 }));
+  }, [gameState, currentSector]);
+
   const driveMode: DriveMode = isBusted
     ? 'stalled'
     : isRolling
@@ -334,7 +343,14 @@ function CarStage({ carImage, gameState, currentSector }: CarStageProps) {
               : { type: 'spring', stiffness: 60, damping: 14 }
         }
       >
-        <DrivingCar src={carImage} alt="Your convoy car" mode={driveMode} skidKey={skidKey} />
+        <DrivingCar
+          src={carImage}
+          alt="Your convoy car"
+          mode={driveMode}
+          skidKey={skidKey}
+          event={driveEvent.kind}
+          eventKey={driveEvent.key}
+        />
       </motion.div>
     </div>
   );
@@ -423,7 +439,7 @@ interface IdleScreenProps {
 
 function IdleScreen({ canAffordFee, onStartEngine }: IdleScreenProps) {
   return (
-    <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4 text-center">
+    <div className="panel-cut border border-danger-red/40 bg-danger-red/[0.06] p-4 text-center">
       <p className="text-sm text-neutral-400">
         4 sectors between you and the drop-off. Every sector cleared is a choice: bank it, or push
         deeper for worse odds and a bigger cut.
@@ -462,7 +478,7 @@ interface RollingScreenProps {
  * bar over the roll so the wait has a visible end. */
 function RollingScreen({ sector, chance }: RollingScreenProps) {
   return (
-    <div className="panel-cut border border-danger-red/40 bg-bg-panel/90 p-4">
+    <div className="panel-cut border border-danger-red/50 bg-danger-red/[0.07] p-4">
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-danger-red/30 bg-danger-red/10 text-danger-red">
           <Siren className="h-5 w-5" strokeWidth={1.75} />
@@ -512,7 +528,7 @@ function DecisionScreen({
   onPush,
 }: DecisionScreenProps) {
   return (
-    <div className="panel-cut border border-toxic-green/40 bg-bg-panel/90 p-4">
+    <div className="panel-cut border border-toxic-green/50 bg-toxic-green/[0.07] p-4">
       <div className="flex items-center justify-center gap-1.5 text-toxic-green">
         <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
         <p className="font-mono text-xs uppercase tracking-wider">Sector {currentSector} clear</p>
@@ -571,10 +587,10 @@ function BustedScreen({ onBackToHub, onRunItBack }: BustedScreenProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="panel-cut flex flex-col items-center gap-2 border border-danger-red/40 bg-bg-panel/90 p-6 text-center"
+      className="panel-cut flex flex-col items-center gap-2 border border-danger-red/50 bg-danger-red/[0.08] p-6 text-center"
     >
       <Skull className="h-8 w-8 text-danger-red" strokeWidth={1.5} />
-      <p className="mt-1 font-display text-xl font-bold uppercase tracking-wide text-neutral-100">
+      <p className="mt-1 font-display text-xl font-bold uppercase tracking-wide text-danger-red">
         Busted
       </p>
       <p className="text-sm text-neutral-500">Corp-Sec seized the cargo. The entry fee is gone</p>
@@ -595,10 +611,10 @@ function CashedOutScreen({ payout, onBackToHub, onRunItBack }: CashedOutScreenPr
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="panel-cut flex flex-col items-center gap-2 border border-toxic-green/40 bg-bg-panel/90 p-6 text-center"
+      className="panel-cut flex flex-col items-center gap-2 border border-toxic-green/50 bg-toxic-green/[0.08] p-6 text-center"
     >
       <ShieldCheck className="h-8 w-8 text-toxic-green" strokeWidth={1.5} />
-      <p className="mt-1 font-mono text-xs uppercase tracking-wider text-neutral-500">Delivered</p>
+      <p className="mt-1 font-mono text-xs uppercase tracking-wider text-toxic-green">Delivered</p>
       <p className="font-display text-4xl font-bold tabular-nums text-neutral-100">
         +{payout.toLocaleString()} <span className="text-neon-magenta">NEON</span>
       </p>
