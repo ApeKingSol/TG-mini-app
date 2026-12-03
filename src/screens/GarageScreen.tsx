@@ -38,6 +38,7 @@ const CAR_INSTALLATION_ZONE_ID = 'car-installation-zone';
 // Trade-in: the old car pulls away accelerating (ease-in), the new one rolls in and brakes —
 // a spring that overshoots a hair and settles reads as weight coming to a stop.
 const CAR_SLIDE_INITIAL = { x: '-120%', opacity: 0 };
+const CAR_SLIDE_INITIAL_FROM_RIGHT = { x: '120%', opacity: 0 };
 const CAR_SLIDE_ANIMATE = {
   x: 0,
   opacity: 1,
@@ -55,7 +56,7 @@ function formatCountdown(totalSeconds: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
-export function GarageScreen() {
+export function GarageScreen({ carEntryFrom = 'left' }: { carEntryFrom?: 'left' | 'right' }) {
   const scrap = useGameStore((state) => state.scrap);
   const car = useGameStore((state) => state.car);
   const carTier = useGameStore((state) => state.carTier);
@@ -223,6 +224,7 @@ export function GarageScreen() {
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <CarInstallationZone
+          carEntryFrom={carEntryFrom}
           carName={car.name}
           carTier={carTier}
           upgradesInstalled={installedUpgrades.length}
@@ -246,8 +248,8 @@ export function GarageScreen() {
 
             <div className="panel-cut relative border border-neutral-800 bg-bg-panel p-4">
               <div className="flex items-center justify-between">
-                <p className="font-mono text-xs uppercase tracking-widest text-neutral-500">
-                  Merge Grid
+                <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">
+                  Merge grid
                 </p>
                 <motion.button
                   type="button"
@@ -346,6 +348,8 @@ export function GarageScreen() {
 }
 
 interface CarInstallationZoneProps {
+  /** Side the car drives in from when the Garage opens (see App's changeScreen). */
+  carEntryFrom: 'left' | 'right';
   carName: string;
   carTier: number;
   upgradesInstalled: number;
@@ -358,6 +362,7 @@ interface CarInstallationZoneProps {
 // exit transition below and leaving it stuck mid-animation (opacity never reaching its target,
 // so the next car never mounted). See the `carStats` useMemo at its call site for the other half.
 const CarInstallationZone = memo(function CarInstallationZone({
+  carEntryFrom,
   carName,
   carTier,
   upgradesInstalled,
@@ -382,11 +387,24 @@ const CarInstallationZone = memo(function CarInstallationZone({
       <p className="text-center font-display text-lg font-bold uppercase tracking-wide text-white">
         {carName}
       </p>
-      <p className="text-center font-mono text-sm font-semibold text-neon-cyan">
-        Upgrades Installed: {upgradesInstalled} / {upgradesRequired}
-      </p>
-      <p className="mb-3 text-center text-xs text-neutral-500">
-        {upgradesRemaining} parts left until Next Tier
+      {/* Upgrade progress as install slots — one pip per required upgrade, lit when filled. */}
+      <div className="mt-2 flex items-center justify-center gap-3">
+        <div className="flex gap-1">
+          {Array.from({ length: upgradesRequired }, (_, index) => (
+            <span
+              key={index}
+              className={`h-1.5 w-6 rounded-full ${index < upgradesInstalled ? 'bg-neon-cyan' : 'bg-neutral-800'}`}
+            />
+          ))}
+        </div>
+        <span className="font-mono text-xs tabular-nums text-neutral-400">
+          {upgradesInstalled}/{upgradesRequired} upgrades
+        </span>
+      </div>
+      <p className="mb-4 mt-1 text-center text-xs text-neutral-500">
+        {upgradesRemaining === 0
+          ? 'Ready for the next tier'
+          : `${upgradesRemaining} more to the next tier`}
       </p>
 
       <StatsPanel stats={carStats} />
@@ -403,7 +421,7 @@ const CarInstallationZone = memo(function CarInstallationZone({
       <AnimatePresence mode="wait">
         <motion.div
           key={carTier}
-          initial={CAR_SLIDE_INITIAL}
+          initial={carEntryFrom === 'right' ? CAR_SLIDE_INITIAL_FROM_RIGHT : CAR_SLIDE_INITIAL}
           animate={CAR_SLIDE_ANIMATE}
           exit={CAR_SLIDE_EXIT}
           className="mx-auto w-full max-w-sm"
@@ -421,10 +439,12 @@ const CarInstallationZone = memo(function CarInstallationZone({
 const STATS_PANEL_DISPLAY_MAX = 300;
 
 const STAT_DISPLAY_ORDER: { key: keyof CarStats; label: string; colorClass: string }[] = [
-  { key: 'topSpeed', label: 'Speed', colorClass: 'bg-neon-cyan' },
-  { key: 'acceleration', label: 'Accel', colorClass: 'bg-neon-magenta' },
-  { key: 'durability', label: 'HP', colorClass: 'bg-green-400' },
-  { key: 'handling', label: 'Handling', colorClass: 'bg-amber-400' },
+  // One neutral fill for all four: they're the same kind of measure on the same scale, so
+  // giving each its own hue only made the panel look like a rainbow without saying more.
+  { key: 'topSpeed', label: 'Speed', colorClass: 'bg-neutral-300' },
+  { key: 'acceleration', label: 'Accel', colorClass: 'bg-neutral-300' },
+  { key: 'durability', label: 'HP', colorClass: 'bg-neutral-300' },
+  { key: 'handling', label: 'Handling', colorClass: 'bg-neutral-300' },
 ];
 
 function StatsPanel({ stats }: { stats: CarStats }) {
@@ -435,13 +455,13 @@ function StatsPanel({ stats }: { stats: CarStats }) {
         const fillPercent = Math.min(100, (value / STATS_PANEL_DISPLAY_MAX) * 100);
         return (
           <div key={key}>
-            <div className="mb-0.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-neutral-500">
               <span>{label}</span>
               <span className="tabular-nums text-neutral-400">{value}</span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden border border-neutral-800/80 bg-neutral-900">
+            <div className="h-1 w-full overflow-hidden rounded-full bg-neutral-800">
               <div
-                className={`h-full origin-left ${colorClass}`}
+                className={`h-full origin-left rounded-full ${colorClass}`}
                 style={{ transform: `scaleX(${fillPercent / 100})` }}
               />
             </div>

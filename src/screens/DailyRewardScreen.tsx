@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Coins, Flame, Gift, Loader2, Sparkles, X } from 'lucide-react';
 import { useGameStore } from '../game/store/GameStore';
@@ -67,13 +68,14 @@ export function DailyRewardScreen({ streak, lastClaim, onClose, onClaimed }: Dai
     onClaimed(`Day ${reward.day} claimed — ${amount}!`);
   };
 
-  return (
+  // Portaled to <body> so it sits above the bottom nav and header (see ShopScreen's modal).
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-16 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-start justify-center bg-black/75 px-4 pt-16 backdrop-blur-sm"
     >
       <motion.div
         initial={{ opacity: 0, y: -24, scale: 0.95 }}
@@ -120,39 +122,27 @@ export function DailyRewardScreen({ streak, lastClaim, onClose, onClaimed }: Dai
           type="button"
           onClick={handleClaim}
           disabled={!claimable || isClaiming}
-          whileHover={claimable && !isClaiming ? { scale: 1.02 } : undefined}
           whileTap={claimable && !isClaiming ? { scale: 0.97 } : undefined}
-          animate={
-            claimable && !isClaiming
-              ? {
-                  boxShadow: [
-                    '0 0 10px 2px rgba(255,149,0,0.4)',
-                    '0 0 26px 5px rgba(255,149,0,0.75)',
-                    '0 0 10px 2px rgba(255,149,0,0.4)',
-                  ],
-                }
-              : { boxShadow: '0 0 0px 0px rgba(255,149,0,0)' }
-          }
-          transition={{ duration: 1.6, repeat: claimable && !isClaiming ? Infinity : 0, ease: 'easeInOut' }}
-          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 py-5 font-display text-lg font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
+          className={`mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-lg text-base font-semibold transition-colors disabled:cursor-not-allowed ${
             claimable
-              ? 'border-amber bg-amber/15 text-amber'
-              : 'border-neutral-700 bg-black/20 text-neutral-500'
+              ? 'bg-amber text-black active:bg-amber/85'
+              : 'border border-neutral-800 bg-black/20 font-mono text-sm tabular-nums text-neutral-500'
           }`}
         >
           {isClaiming ? (
-            <Loader2 className="h-6 w-6 animate-spin" strokeWidth={2.5} />
+            <Loader2 className="h-5 w-5 animate-spin" strokeWidth={2} />
           ) : claimable ? (
             <>
-              <Gift className="h-6 w-6" strokeWidth={2} />
-              Claim Reward
+              <Gift className="h-5 w-5" strokeWidth={1.75} />
+              Claim reward
             </>
           ) : (
-            `Next Reward In ${formatCountdown(msUntilClaimable)}`
+            `Next reward in ${formatCountdown(msUntilClaimable)}`
           )}
         </motion.button>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Medal, ArrowLeft, Loader2, Award } from 'lucide-react';
+import { Trophy, Medal, ArrowLeft, Loader2 } from 'lucide-react';
 import { getTelegramUserId, useGameStore } from '../game/store/GameStore';
 
 interface LeaderboardEntry {
@@ -65,24 +65,23 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
           <Trophy className="h-4 w-4" />
           Leaderboard
         </p>
-        <div className="w-16 flex justify-end">
-          <div className="flex flex-col items-end">
-            <span className="text-[10px] uppercase tracking-wider text-neutral-500">Your Wins</span>
-            <span className="font-mono text-xs font-bold text-neon-cyan">{myRacesWon}</span>
-          </div>
-        </div>
+        <span className="w-16" aria-hidden="true" />
       </div>
 
-      <div className="panel-cut relative border border-neon-cyan/30 bg-bg-panel p-4">
+      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-display text-sm font-semibold text-neon-cyan">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
             Top 10 win TON drops
           </p>
-          <span className="shrink-0 font-mono text-xs text-amber">Snapshot {formatSnapshotDate(getNextSnapshotDate())}</span>
+          <span className="shrink-0 font-mono text-xs text-amber">
+            Snapshot {formatSnapshotDate(getNextSnapshotDate())}
+          </span>
         </div>
-        <p className="mt-1 text-xs text-neutral-400">
-          Rewards go to the wallet connected in your profile
-        </p>
+        <p className="mt-1 text-sm text-neutral-500">Rewards go to the wallet connected in your profile</p>
+        <div className="mt-3 flex items-baseline justify-between border-t border-white/[0.06] pt-3">
+          <span className="text-sm text-neutral-500">Your wins</span>
+          <span className="font-mono text-sm tabular-nums text-neutral-100">{myRacesWon}</span>
+        </div>
       </div>
 
       {isLoading ? (
@@ -104,11 +103,9 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
-                className={`flex items-center gap-3 rounded-xl border p-3 backdrop-blur-md ${
-                  isTop10
-                    ? 'border-neon-cyan/40 bg-neon-cyan/10'
-                    : 'border-neutral-800 bg-white/5'
-                } ${isMe ? 'ring-1 ring-neon-cyan/50' : ''}`}
+                className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 ${
+                  isMe ? 'border-neon-cyan/50 bg-neon-cyan/[0.06]' : 'border-neutral-800 bg-bg-panel/90'
+                }`}
               >
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/40 font-display font-bold">
                   {index === 0 ? (
@@ -118,25 +115,22 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
                   ) : index === 2 ? (
                     <Medal className="h-5 w-5 text-amber-700" />
                   ) : (
-                    <span className="text-xs text-neutral-500">{index + 1}</span>
+                    <span className="font-mono text-xs tabular-nums text-neutral-500">{index + 1}</span>
                   )}
                 </div>
                 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-sm font-bold text-neutral-200">
+                  <p className="truncate text-sm font-semibold text-neutral-100">
                     {entry.name} {isMe && <span className="text-neon-cyan">(You)</span>}
                   </p>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-neutral-500">
-                    <Award className="h-3 w-3 text-neon-cyan/70" />
-                    <span>{entry.racesWon.toLocaleString()} Wins</span>
-                  </div>
+                  <p className="mt-0.5 font-mono text-xs tabular-nums text-neutral-500">
+                    {entry.racesWon.toLocaleString()} wins
+                  </p>
                 </div>
 
                 {isTop10 && entry.walletAddress && (
                    <div className="flex flex-col items-end justify-center">
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-neon-magenta">
-                        Eligible
-                      </span>
+                      <span className="font-mono text-xs text-neon-magenta">Eligible</span>
                    </div>
                 )}
               </motion.div>

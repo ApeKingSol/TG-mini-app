@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Check, Copy, Loader2, Gift, Send, Users, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Loader2, Gift, Send } from 'lucide-react';
 import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
 import { REFERRAL } from '../game/config/economy';
 import { fetchReferralsData, submitReferralClaim } from '../game/mock/referralsApi';
@@ -17,12 +17,6 @@ function buildReferralLink(userId: string): string {
 
 const REFERRAL_SHARE_TEXT =
   'Join me in Cyber-Garage — build your rig, race The Streets, and stack $NEON before the airdrop.';
-
-/** Tailwind doesn't ship a vivid enough "neon purple" of its own for this — arbitrary-value hex
- * keeps the Referral System's $NEON profit visually distinct from every other color already in
- * use here (amber rules banner, magenta/cyan elsewhere in the app, toxic-green claim button),
- * marking it explicitly as *premium* currency the instant you glance at the Vault. */
-const NEON_PURPLE = '#b026ff';
 
 interface ReferralsScreenProps {
   onBack: () => void;
@@ -127,131 +121,77 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
         <span className="w-10" aria-hidden="true" />
       </div>
 
-      <div className="panel-cut relative overflow-hidden border border-amber/50 bg-amber/[0.06] p-4 text-center">
-        <div className="flex items-center justify-center gap-1.5 text-amber">
-          <Users className="h-4 w-4" strokeWidth={2} />
-          <p className="font-display text-sm font-bold uppercase tracking-wider">
-            Referral Program
+      {/* What an invite is worth — the two figures are the one rich moment on this screen. */}
+      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+        <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Per friend at tier 5</p>
+        <div className="mt-2 flex items-baseline gap-6">
+          <p className="font-display text-3xl font-bold tabular-nums text-neon-magenta">
+            +{REFERRAL.MILESTONE_NEON_REWARD}
+            <span className="ml-1.5 font-mono text-xs font-normal text-neutral-500">NEON</span>
+          </p>
+          <p className="font-display text-3xl font-bold tabular-nums text-scrap">
+            +{REFERRAL.MILESTONE_SCRAP_REWARD.toLocaleString()}
+            <span className="ml-1.5 font-mono text-xs font-normal text-neutral-500">Scrap</span>
           </p>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-amber/80">
-          Invite friends. When they reach Tier 5, you both get a bonus
-        </p>
-
-        <div className="mt-3 flex items-center justify-center gap-5">
-          <div className="text-center">
-            <p
-              style={{ color: NEON_PURPLE, textShadow: `0 0 16px ${NEON_PURPLE}d9` }}
-              className="font-display text-3xl font-bold tabular-nums"
-            >
-              +{REFERRAL.MILESTONE_NEON_REWARD}
-            </p>
-            <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: `${NEON_PURPLE}b3` }}>
-              NEON
-            </p>
-          </div>
-          <div className="h-10 w-px bg-amber/30" />
-          <div className="text-center">
-            <p className="font-display text-3xl font-bold tabular-nums text-amber">
-              +{REFERRAL.MILESTONE_SCRAP_REWARD.toLocaleString()}
-            </p>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-amber/70">SCRAP</p>
-          </div>
-        </div>
+        <p className="mt-2 text-sm text-neutral-500">You and your friend both get it when their car reaches tier 5</p>
       </div>
 
       {/* The Vault */}
-      <div className="panel-cut relative overflow-hidden border-2 border-toxic-green/60 bg-toxic-green/10 p-5">
-        <p className="text-center font-mono text-[10px] uppercase tracking-wider text-toxic-green/70">
-          Available to Claim
-        </p>
-        <div className="mt-2 flex items-center justify-center gap-5">
-          <div className="text-center">
-            <p
-              style={{ color: NEON_PURPLE, textShadow: `0 0 10px ${NEON_PURPLE}99` }}
-              className="font-display text-2xl font-bold tabular-nums"
-            >
-              {unclaimedNeon.toLocaleString()}
-            </p>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">NEON</p>
-          </div>
-          <div className="h-10 w-px bg-toxic-green/30" />
-          <div className="text-center">
-            <p className="font-display text-2xl font-bold tabular-nums text-scrap">
-              {unclaimedScrap.toLocaleString()}
-            </p>
-            <p className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">SCRAP</p>
-          </div>
+      <div className={`panel-cut border bg-bg-panel/90 p-4 ${canClaim ? 'border-toxic-green/50' : 'border-neutral-800'}`}>
+        <div className="flex items-center justify-between">
+          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Ready to claim</p>
+          <p className="font-mono text-sm tabular-nums text-neutral-300">
+            <span className={unclaimedNeon > 0 ? 'text-neon-magenta' : ''}>{unclaimedNeon.toLocaleString()} NEON</span>
+            <span className="mx-2 text-neutral-700">·</span>
+            <span className={unclaimedScrap > 0 ? 'text-scrap' : ''}>{unclaimedScrap.toLocaleString()} Scrap</span>
+          </p>
         </div>
 
-        <motion.button
-          type="button"
-          onClick={handleClaim}
-          disabled={!canClaim}
-          whileHover={canClaim ? { scale: 1.02 } : undefined}
-          whileTap={canClaim ? { scale: 0.97 } : undefined}
-          animate={
-            canClaim
-              ? {
-                  boxShadow: [
-                    '0 0 10px 2px rgba(57,255,20,0.4)',
-                    '0 0 24px 4px rgba(57,255,20,0.75)',
-                    '0 0 10px 2px rgba(57,255,20,0.4)',
-                  ],
-                }
-              : { boxShadow: '0 0 0px 0px rgba(57,255,20,0)' }
-          }
-          transition={{ duration: 1.6, repeat: canClaim ? Infinity : 0, ease: 'easeInOut' }}
-          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 py-4 font-display text-base font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
-            canClaim
-              ? 'border-toxic-green bg-toxic-green/15 text-toxic-green'
-              : 'border-neutral-700 bg-black/20 text-neutral-500'
-          }`}
-        >
-          {isClaiming ? (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin" strokeWidth={2.5} />
-              Claiming...
-            </>
-          ) : (
-            <>
-              <Gift className="h-5 w-5" strokeWidth={2} />
-              Claim Rewards
-            </>
-          )}
-        </motion.button>
-        {claimError && <p className="mt-2 text-center text-xs font-medium text-red-400">{claimError}</p>}
+        {canClaim || isClaiming ? (
+          <motion.button
+            type="button"
+            onClick={handleClaim}
+            disabled={!canClaim}
+            whileTap={{ scale: 0.98 }}
+            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-toxic-green text-sm font-semibold text-black transition-colors active:bg-toxic-green/85 disabled:opacity-60"
+          >
+            {isClaiming ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+                Claiming…
+              </>
+            ) : (
+              <>
+                <Gift className="h-4 w-4" strokeWidth={1.75} />
+                Claim rewards
+              </>
+            )}
+          </motion.button>
+        ) : (
+          <p className="mt-2 text-sm text-neutral-600">Nothing yet — rewards land here when a friend hits tier 5</p>
+        )}
+        {claimError && <p className="mt-2 text-center text-xs font-medium text-danger-red">{claimError}</p>}
       </div>
 
       {/* Invite counts — invites themselves have no cap, only the Airdrop's "Invite 3 Friends"
          quest cares about a fixed count of 3, so these are both plain running totals. */}
-      <div className="flex flex-col gap-1.5 rounded-lg border border-neutral-800 bg-bg-panel/60 px-4 py-2.5">
-        <div className="flex items-center justify-between">
-          <p className="font-mono text-[11px] uppercase tracking-wide text-neutral-400">
-            Friends at Tier 5
-          </p>
-          <p className="font-display text-sm font-bold tabular-nums text-neon-cyan">
-            {validReferralsCount}
-          </p>
+      <dl className="panel-cut flex flex-col gap-2 border border-neutral-800 bg-bg-panel/90 px-4 py-3">
+        <div className="flex items-baseline justify-between">
+          <dt className="text-sm text-neutral-500">Friends at tier 5</dt>
+          <dd className="font-mono text-sm tabular-nums text-neutral-100">{validReferralsCount}</dd>
         </div>
-        <div className="flex items-center justify-between">
-          <p className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">
-            Unverified Friends
-          </p>
-          <p className="font-mono text-xs font-semibold tabular-nums text-amber/80">
-            {pendingReferrals} player{pendingReferrals === 1 ? '' : 's'} (Need Tier 5)
-          </p>
+        <div className="flex items-baseline justify-between">
+          <dt className="text-sm text-neutral-500">Still below tier 5</dt>
+          <dd className="font-mono text-sm tabular-nums text-neutral-100">{pendingReferrals}</dd>
         </div>
-      </div>
+      </dl>
 
       {/* Share */}
       {referralLink ? (
-        <div className="rounded-xl border border-neon-magenta/50 bg-neon-magenta/10 p-4">
-          <div className="flex items-center gap-1.5 text-neon-magenta">
-            <Zap className="h-4 w-4" strokeWidth={2} />
-            <p className="font-display text-sm font-bold uppercase tracking-wide">Your Referral Link</p>
-          </div>
-          <p className="mt-1 truncate rounded-lg border border-neutral-800 bg-black/30 px-3 py-2 font-mono text-[11px] text-neutral-400">
+        <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Your invite link</p>
+          <p className="mt-2 truncate rounded-lg border border-neutral-800 bg-black/30 px-3 py-2 font-mono text-xs text-neutral-400">
             {referralLink}
           </p>
 
@@ -259,41 +199,37 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
             <motion.button
               type="button"
               onClick={handleShare}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 border-neon-magenta bg-neon-magenta/15 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-neon-magenta"
+              whileTap={{ scale: 0.98 }}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-neon-magenta text-sm font-semibold text-black active:bg-neon-magenta/85"
             >
-              <Send className="h-3.5 w-3.5" strokeWidth={2} />
+              <Send className="h-4 w-4" strokeWidth={1.75} />
               Share
             </motion.button>
             <motion.button
               type="button"
               onClick={handleCopy}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border-2 py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-colors ${
-                copied
-                  ? 'border-toxic-green bg-toxic-green/15 text-toxic-green'
-                  : 'border-neutral-700 bg-black/20 text-neutral-300'
+              whileTap={{ scale: 0.98 }}
+              className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${
+                copied ? 'border-toxic-green/60 text-toxic-green' : 'border-neutral-700 text-neutral-200 active:bg-neutral-800'
               }`}
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                  <Check className="h-4 w-4" strokeWidth={1.75} />
                   Copied
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" strokeWidth={2} />
-                  Copy Link
+                  <Copy className="h-4 w-4" strokeWidth={1.75} />
+                  Copy link
                 </>
               )}
             </motion.button>
           </div>
         </div>
       ) : (
-        <div className="rounded-xl border border-neutral-800 bg-bg-panel/60 p-4 text-center">
-          <p className="text-xs text-neutral-500">Open this from Telegram to get your referral link.</p>
+        <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4 text-center">
+          <p className="text-sm text-neutral-500">Open the game in Telegram to get your invite link</p>
         </div>
       )}
     </motion.div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -161,7 +162,6 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
       <motion.button
         type="button"
         onClick={onSelectCreate}
-        whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
         className="flex flex-col items-center gap-1 rounded-xl border-2 border-amber bg-amber/10 py-4"
       >
@@ -176,7 +176,6 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
       <motion.button
         type="button"
         onClick={onSelectJoin}
-        whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
         className="flex flex-col items-center gap-1 rounded-xl border-2 border-neon-cyan bg-neon-cyan/10 py-4"
       >
@@ -308,7 +307,6 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
         type="button"
         onClick={handleSubmit}
         disabled={!canAfford || !isValid || isSubmitting}
-        whileHover={canAfford && isValid && !isSubmitting ? { scale: 1.02 } : undefined}
         whileTap={canAfford && isValid && !isSubmitting ? { scale: 0.97 } : undefined}
         className="mt-4 w-full rounded-lg border border-neon-cyan/50 bg-neon-cyan/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-neon-cyan transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
       >
@@ -438,7 +436,6 @@ function SyndicateRow({ syndicate, isJoining, disabled, onJoin }: SyndicateRowPr
         type="button"
         onClick={onJoin}
         disabled={disabled || isFull}
-        whileHover={!disabled && !isFull ? { scale: 1.05 } : undefined}
         whileTap={!disabled && !isFull ? { scale: 0.95 } : undefined}
         className="shrink-0 rounded border border-neon-cyan/50 bg-neon-cyan/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-neon-cyan transition-colors disabled:cursor-not-allowed disabled:opacity-40"
       >
@@ -543,15 +540,16 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
   return (
     <div className="flex flex-col gap-3">
       <AnimatePresence>
-        {isEarningsInfoOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+        {isEarningsInfoOpen &&
+          createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm rounded-2xl border border-neon-cyan/50 bg-bg-panel p-6"
+              className="panel-cut w-full max-w-sm border border-neutral-700 bg-bg-panel p-6"
             >
-              <h3 className="font-display text-lg font-bold uppercase tracking-wider text-neon-cyan mb-4 flex items-center gap-2">
+              <h3 className="mb-4 flex items-center gap-2 font-display text-base font-semibold uppercase tracking-wide text-neutral-100">
                 <Info className="h-5 w-5" />
                 Night Siege Rewards
               </h3>
@@ -579,8 +577,9 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
                 Close
               </button>
             </motion.div>
-          </div>
-        )}
+          </div>,
+            document.body,
+          )}
       </AnimatePresence>
       <div className="rounded-2xl border border-neon-cyan/30 bg-white/5 p-4 backdrop-blur-xl">
         <div className="flex items-center justify-between">

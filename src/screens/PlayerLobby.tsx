@@ -105,7 +105,6 @@ export function PlayerLobby({
               type="button"
               onClick={onStartHosting}
               disabled={!hostCanAfford}
-              whileHover={hostCanAfford ? { scale: 1.03 } : undefined}
               whileTap={hostCanAfford ? { scale: 0.97 } : undefined}
               className="mt-3 w-full rounded-lg border border-neon-cyan/50 bg-neon-cyan/10 py-2.5 text-sm font-bold uppercase tracking-wide text-neon-cyan transition-colors disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-transparent disabled:text-neutral-600"
             >
@@ -198,7 +197,6 @@ function MatchCard({ challenge, winChance, isAccepting, disabled, onAccept }: Ma
           type="button"
           onClick={onAccept}
           disabled={disabled}
-          whileHover={!disabled ? { scale: 1.05 } : undefined}
           whileTap={!disabled ? { scale: 0.95 } : undefined}
           className="rounded border border-neon-cyan/50 bg-neon-cyan/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-neon-cyan transition-colors disabled:cursor-not-allowed disabled:opacity-40"
         >

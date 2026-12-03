@@ -16,10 +16,10 @@ export function ReferralsEntryButton({ onClick }: ReferralsEntryButtonProps) {
     <button
       type="button"
       onClick={onClick}
-      className="panel-cut-sm mb-4 flex w-full items-center justify-center gap-1.5 border border-amber/50 bg-amber/10 py-2 font-mono text-xs font-bold uppercase tracking-widest text-amber"
+      className="panel-cut-sm mb-4 flex h-10 w-full items-center justify-center gap-2 border border-amber/40 bg-amber/[0.07] text-sm font-semibold text-amber transition-colors active:bg-amber/15"
     >
-      <Users className="h-3.5 w-3.5" strokeWidth={2} />
-      Referrals — Invite &amp; Earn
+      <Users className="h-4 w-4" strokeWidth={1.75} />
+      Invite friends, earn NEON
     </button>
   );
 }

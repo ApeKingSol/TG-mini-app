@@ -1,64 +1,33 @@
 import { motion } from 'framer-motion';
 import type { ReactElement } from 'react';
+import { CarFront, Cog, Flag, type LucideIcon } from 'lucide-react';
 
 export type ScreenId = 'junkyard' | 'garage' | 'race';
 
-/** Icons are drawn for this game on one 24px grid with one stroke (1.75, round caps/joins), so
- * the three read as a set: a hex nut for the Scrapyard (raw scrap metal), a roll-up garage door
- * for the Garage, and a road running to the horizon for The Streets. Each has one small part
- * that moves when its tab becomes active — the nut turns, the door rolls up a notch, the lane
- * dashes rush toward you — a one-shot acknowledgement of the tap, never a loop. */
+/** Plain, instantly-readable icons from the app's one icon set (lucide): parts for the
+ * Scrapyard, your car for the Garage, a race flag for The Streets. Same 24px size and stroke
+ * as every other icon in the app. The selected tab's icon gets a soft fill so the state reads
+ * from the glyph itself, not only from its color. */
 interface NavIconProps {
   active: boolean;
 }
 
-const SPRING = { type: 'spring', stiffness: 380, damping: 22 } as const;
-
-function NutIcon({ active }: NavIconProps): ReactElement {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
-      <motion.g
-        initial={false}
-        animate={{ rotate: active ? 60 : 0 }}
-        transition={SPRING}
-        style={{ transformOrigin: '12px 12px', transformBox: 'view-box' }}
-      >
-        <path d="M12 3.5 19.36 7.75v8.5L12 20.5l-7.36-4.25v-8.5z" />
-      </motion.g>
-      <circle cx="12" cy="12" r="3.25" />
-    </svg>
-  );
-}
-
-function GarageDoorIcon({ active }: NavIconProps): ReactElement {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
-      <path d="M3.5 10 12 4.5l8.5 5.5" />
-      <path d="M5.5 9v11h13V9" />
-      <path d="M8.5 20v-7h7v7" />
-      <motion.path
-        d="M8.5 15.5h7M8.5 18h7"
-        initial={false}
-        animate={{ y: active ? -1.5 : 0, opacity: active ? 0.55 : 1 }}
-        transition={SPRING}
+function makeNavIcon(Glyph: LucideIcon) {
+  return function NavIcon({ active }: NavIconProps): ReactElement {
+    return (
+      <Glyph
+        className="h-6 w-6"
+        strokeWidth={active ? 2 : 1.75}
+        fill={active ? 'currentColor' : 'none'}
+        fillOpacity={active ? 0.18 : 0}
       />
-    </svg>
-  );
+    );
+  };
 }
 
-function RoadIcon({ active }: NavIconProps): ReactElement {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
-      <path d="M3.5 20.5 9.5 5M20.5 20.5 14.5 5M8 5h8" />
-      <motion.path
-        d="M12 8v1.5M12 12.5v2.5"
-        initial={false}
-        animate={{ y: active ? 1.5 : 0 }}
-        transition={SPRING}
-      />
-    </svg>
-  );
-}
+const ScrapyardIcon = makeNavIcon(Cog);
+const GarageIcon = makeNavIcon(CarFront);
+const StreetsIcon = makeNavIcon(Flag);
 
 interface NavItem {
   id: ScreenId;
@@ -67,9 +36,9 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'junkyard', label: 'Scrapyard', Icon: NutIcon },
-  { id: 'garage', label: 'Garage', Icon: GarageDoorIcon },
-  { id: 'race', label: 'Streets', Icon: RoadIcon },
+  { id: 'junkyard', label: 'Scrapyard', Icon: ScrapyardIcon },
+  { id: 'garage', label: 'Garage', Icon: GarageIcon },
+  { id: 'race', label: 'Streets', Icon: StreetsIcon },
 ];
 
 interface BottomNavProps {

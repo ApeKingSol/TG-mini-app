@@ -5,6 +5,10 @@ import { useGameStore } from '../game/store/GameStore';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import type { Upgrade } from '../game/types';
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 interface FloatingText {
   id: string;
   x: number;
@@ -84,13 +88,23 @@ export function JunkyardScreen() {
 
   const handleTapArea = (event: React.MouseEvent<HTMLButtonElement>) => {
     const result = handleTap();
-    // A hit on a heap of metal: it squashes down and spreads, then springs back. A crit hits
-    // harder. Restarted on every tap so fast tapping keeps landing fresh impacts.
-    const squash = result.isCrit ? 0.86 : 0.92;
+    // A hit on a heap of metal gives where it was struck: the pile pivots on its base so the
+    // tapped side dips, its top leans into the blow, and it squashes — more when struck near
+    // the top — then springs back past rest and settles. Crits hit harder. Restarted on every
+    // tap so fast tapping keeps landing fresh impacts.
+    const pileRect = event.currentTarget.getBoundingClientRect();
+    const hitX = clamp(((event.clientX - pileRect.left) / pileRect.width) * 2 - 1, -1, 1);
+    const hitY = clamp(((event.clientY - pileRect.top) / pileRect.height) * 2 - 1, -1, 1);
+    const force = result.isCrit ? 1.5 : 1;
+    const tilt = hitX * 7 * force;
+    const lean = -hitX * 6 * force;
+    const squash = (0.05 + 0.05 * Math.max(0, -hitY)) * force;
     void pileControls.start({
-      scaleY: [1, squash, 1.03, 1],
-      scaleX: [1, 2 - squash, 0.99, 1],
-      transition: { duration: result.isCrit ? 0.42 : 0.32, ease: [0.2, 0.9, 0.3, 1] },
+      rotate: [0, tilt, -tilt * 0.3, 0],
+      skewX: [0, lean, -lean * 0.3, 0],
+      scaleY: [1, 1 - squash, 1 + squash * 0.3, 1],
+      scaleX: [1, 1 + squash * 0.6, 1 - squash * 0.15, 1],
+      transition: { duration: result.isCrit ? 0.5 : 0.38, ease: [0.2, 0.9, 0.3, 1], times: [0, 0.25, 0.6, 1] },
     });
 
     const rect = tapAreaRef.current?.getBoundingClientRect();

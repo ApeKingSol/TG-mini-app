@@ -193,68 +193,6 @@ body,
 
 /* --- Smuggler's Run --------------------------------------------------------------------- */
 
-/* The rolling-state panel's background — an alternating red/blue police-strobe wash. Uses
-   `steps(1)` so each half snaps instantly (a strobe, not a smooth crossfade) rather than
-   tweening through a muddy purple in between. */
-@keyframes siren-flash {
-  0%,
-  49% {
-    background-color: rgba(255, 0, 60, 0.16);
-    border-color: rgba(255, 0, 60, 0.55);
-  }
-  50%,
-  99% {
-    background-color: rgba(0, 140, 255, 0.16);
-    border-color: rgba(0, 140, 255, 0.55);
-  }
-  100% {
-    background-color: rgba(255, 0, 60, 0.16);
-    border-color: rgba(255, 0, 60, 0.55);
-  }
-}
-.animate-siren-flash {
-  animation: siren-flash 0.7s steps(1) infinite;
-}
-
-/* A stuttering, RGB-split flicker for distressed terminal readouts (the "EVADING CORP-SEC
-   SCANNERS" line, Busted's warning) — cheap CHROMATIC-aberration-style glitch via offset
-   text-shadows rather than a real pseudo-element split, swapped on hard steps so it reads as
-   signal interference instead of a smooth wobble. */
-@keyframes text-glitch-flicker {
-  0%,
-  100% {
-    transform: translateX(0);
-    text-shadow:
-      2px 0 rgba(255, 0, 60, 0.7),
-      -2px 0 rgba(0, 240, 255, 0.7);
-  }
-  20% {
-    transform: translateX(-1px);
-    text-shadow:
-      -2px 0 rgba(255, 0, 60, 0.7),
-      2px 0 rgba(0, 240, 255, 0.7);
-  }
-  40% {
-    transform: translateX(1px);
-    text-shadow: none;
-  }
-  60% {
-    transform: translateX(0);
-    text-shadow:
-      1px 0 rgba(255, 0, 60, 0.6),
-      -1px 0 rgba(0, 240, 255, 0.6);
-  }
-  80% {
-    transform: translateX(-2px);
-    text-shadow:
-      -1px 0 rgba(255, 0, 60, 0.6),
-      1px 0 rgba(0, 240, 255, 0.6);
-  }
-}
-.animate-text-glitch {
-  animation: text-glitch-flicker 0.4s steps(1) infinite;
-}
-
 /* The sector track's currently-resolving node — a stronger, faster pulse than a plain
    `animate-pulse` opacity fade, so the one node whose outcome is still unknown visibly reads as
    "hotter" than the calm, already-cleared ones beside it. */
@@ -273,36 +211,6 @@ body,
 }
 .animate-node-pulse {
   animation: node-pulse 0.9s ease-in-out infinite;
-}
-
-/* Cash Out's "safe, inviting" glow — slower and softer than Push's, so the two buttons read as
-   opposite temperaments (calm/safe vs. urgent/dangerous) at a glance, not just different colors. */
-@keyframes safe-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 16px rgba(57, 255, 20, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 32px rgba(57, 255, 20, 0.75);
-  }
-}
-.animate-safe-pulse {
-  animation: safe-pulse 1.7s ease-in-out infinite;
-}
-
-/* Push's "this is a bad idea" glow — quicker and harsher than Cash Out's safe-pulse, deliberately
-   a bit alarming. */
-@keyframes danger-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 14px rgba(255, 0, 60, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(255, 0, 60, 0.7);
-  }
-}
-.animate-danger-pulse {
-  animation: danger-pulse 1s ease-in-out infinite;
 }
 
 /* The car stage's "Mirrored Seamless Track" — public/bg-tunnel.jpg isn't a genuinely tileable
@@ -774,6 +682,64 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .drag-lane[data-running='true']::before {
+    animation: none;
+  }
+}
+
+/* --- Smuggler's Run road + chase (SmugglersRun CarStage) ---------------------------------- */
+.smuggler-road {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26%;
+  background: linear-gradient(180deg, rgba(10, 10, 12, 0) 0%, rgba(10, 10, 12, 0.85) 45%, #0a0a0c 100%);
+  pointer-events: none;
+}
+/* lane dashes, just in front of the tyres */
+.smuggler-road::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18%;
+  height: 2px;
+  background: repeating-linear-gradient(to right, rgba(255, 255, 255, 0.22) 0 26px, transparent 26px 60px);
+  background-size: 60px 2px;
+  animation: smuggler-road-dash 0.55s linear infinite;
+}
+.smuggler-road.is-fast::before {
+  animation-duration: 0.16s;
+}
+.smuggler-road.is-stopped::before {
+  animation-play-state: paused;
+}
+@keyframes smuggler-road-dash {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -60px;
+  }
+}
+/* police lights closing in from behind — alternating red/blue wash fading toward the car */
+.smuggler-chase-light {
+  background: linear-gradient(to right, rgba(255, 0, 60, 0.35), rgba(255, 0, 60, 0) 85%);
+  animation: smuggler-chase 0.7s steps(1) infinite;
+}
+@keyframes smuggler-chase {
+  0%,
+  49% {
+    background: linear-gradient(to right, rgba(255, 0, 60, 0.35), rgba(255, 0, 60, 0) 85%);
+  }
+  50%,
+  100% {
+    background: linear-gradient(to right, rgba(0, 120, 255, 0.35), rgba(0, 120, 255, 0) 85%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .smuggler-road::before,
+  .smuggler-chase-light {
     animation: none;
   }
 }

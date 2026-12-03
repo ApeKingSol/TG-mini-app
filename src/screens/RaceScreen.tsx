@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Award, Trophy, Gauge, Lock, Package, Radio, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Award, ChevronRight, Trophy, Gauge, Lock, Package, Radio, type LucideIcon } from 'lucide-react';
 import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
 import {
   AUTO_DRAG,
@@ -77,14 +77,14 @@ function TheStreetsHub({
     <div className="flex flex-col gap-4">
       <StreetCredPanel />
 
-      <div className="grid grid-cols-2 gap-2 rounded-xl border border-neutral-800 bg-black/20 p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#0e0f13]/90 p-1">
         <button
           type="button"
           onClick={() => onChangeTab('lone-wolf')}
-          className={`rounded-lg py-2.5 font-display text-xs font-bold uppercase tracking-wide transition-colors ${
+          className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
             activeTab === 'lone-wolf'
-              ? 'border border-neon-cyan bg-neon-cyan/15 text-neon-cyan shadow-[0_0_16px_rgba(0,240,255,0.35)]'
-              : 'border border-transparent text-neutral-400'
+              ? 'border border-white/[0.08] bg-white/[0.07] text-neutral-100'
+              : 'border border-transparent text-neutral-500'
           }`}
         >
           Lone Wolf
@@ -92,10 +92,10 @@ function TheStreetsHub({
         <button
           type="button"
           onClick={() => onChangeTab('syndicates')}
-          className={`rounded-lg py-2.5 font-display text-xs font-bold uppercase tracking-wide transition-colors ${
+          className={`h-10 rounded-lg text-sm font-semibold transition-colors ${
             activeTab === 'syndicates'
-              ? 'border border-amber bg-amber/15 text-amber shadow-[0_0_16px_rgba(255,149,0,0.35)]'
-              : 'border border-transparent text-neutral-400'
+              ? 'border border-white/[0.08] bg-white/[0.07] text-neutral-100'
+              : 'border border-transparent text-neutral-500'
           }`}
         >
           Syndicates
@@ -104,22 +104,20 @@ function TheStreetsHub({
 
       {activeTab === 'lone-wolf' && (
         <div className="flex flex-col gap-4">
-          <p className="text-center text-xs text-neutral-500">
-            Select a Game Mode
-          </p>
+          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Game modes</p>
 
           <ModeCard
             icon={Gauge}
             title="Auto-Drag"
-            subtitle="Hands-Off Betting · Auto-Battler"
-            accentClass="border-neon-magenta/40 bg-neon-magenta/5 text-neon-magenta"
+            subtitle="Bet NEON, your build races itself"
+            accentClass="text-neon-magenta"
             onClick={onSelectAutoDrag}
           />
           <ModeCard
             icon={Package}
             title="Smuggler's Run"
-            subtitle="Risk/Reward Convoy Run"
-            accentClass="border-danger-red/40 bg-danger-red/5 text-danger-red"
+            subtitle="Push through sectors or cash out"
+            accentClass="text-danger-red"
             onClick={onSelectSmugglersRun}
           />
           <NeonSyphonCard />
@@ -172,36 +170,31 @@ function StreetCredPanel() {
   })();
 
   return (
-    <div className="rounded-xl border border-neon-magenta/40 bg-neon-magenta/10 p-4">
-      <div className="flex items-center gap-1.5 text-neon-magenta">
-        <Award className="h-4 w-4" strokeWidth={2} />
-        <p className="font-display text-xs font-bold uppercase tracking-wider">Street Cred</p>
-      </div>
-
-      <div className="mt-3 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-wider text-neutral-500">League</span>
-        <span className="font-display text-sm font-bold text-neon-magenta">{league.name}</span>
-      </div>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
-        <span className="shrink-0 text-[10px] uppercase tracking-wider text-neutral-500">
-          Syndicate
-        </span>
-        <span className="truncate font-display text-sm font-bold text-neon-magenta">
-          {syndicateLabel}
-        </span>
-      </div>
-
-      <div className="mt-3 border-t border-neon-magenta/20 pt-2 text-center">
+    <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-neutral-400">
+          <Award className="h-4 w-4" strokeWidth={1.75} />
+          <p className="font-mono text-xs uppercase tracking-wider">Street cred</p>
+        </div>
         {overclockActive ? (
-          <p className="font-mono text-xs font-bold uppercase tracking-wider text-amber">
-            Overclock: {formatSyphonCountdown(overclockMsRemaining)}
-          </p>
+          <span className="font-mono text-xs tabular-nums text-amber">
+            Overclock {formatSyphonCountdown(overclockMsRemaining)}
+          </span>
         ) : (
-          <p className="font-mono text-xs text-neutral-600">
-            System Normal
-          </p>
+          <span className="font-mono text-xs text-neutral-600">No boost</span>
         )}
       </div>
+
+      <dl className="mt-3 flex flex-col gap-2">
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="text-sm text-neutral-500">League</dt>
+          <dd className="text-sm font-semibold text-neutral-100">{league.name}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="shrink-0 text-sm text-neutral-500">Syndicate</dt>
+          <dd className="truncate text-sm font-semibold text-neutral-100">{syndicateLabel}</dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -221,19 +214,23 @@ function ModeCard({ icon: Icon, title, subtitle, accentClass, locked, onClick }:
       type="button"
       onClick={locked ? undefined : onClick}
       disabled={locked}
-      whileHover={!locked ? { scale: 1.02 } : undefined}
       whileTap={!locked ? { scale: 0.98 } : undefined}
-      className={`flex items-center gap-3 rounded-xl border p-4 text-left transition-colors ${
-        locked
-          ? 'cursor-not-allowed border-neutral-800 bg-bg-panel/60 opacity-60'
-          : (accentClass ?? 'border-neutral-800 bg-bg-panel')
+      className={`panel-cut flex min-h-[72px] items-center gap-4 border border-neutral-800 bg-bg-panel/90 px-4 text-left transition-colors active:bg-neutral-800/80 ${
+        locked ? 'cursor-not-allowed opacity-60' : ''
       }`}
     >
-      <Icon className="h-8 w-8 shrink-0" strokeWidth={1.75} />
-      <div>
-        <p className="font-display text-sm font-bold uppercase tracking-wide">{title}</p>
-        <p className="text-xs text-neutral-500">{subtitle}</p>
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] ${
+          accentClass ?? 'text-neutral-300'
+        }`}
+      >
+        <Icon className="h-5 w-5" strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">{title}</p>
+        <p className="mt-0.5 text-sm text-neutral-500">{subtitle}</p>
       </div>
+      {!locked && <ChevronRight className="h-5 w-5 shrink-0 text-neutral-600" strokeWidth={1.75} />}
       {locked && (
         <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-neutral-700 bg-black/40 px-2 py-1 text-[10px] uppercase tracking-wider text-neutral-400">
           <Lock className="h-3 w-3" strokeWidth={2} />
@@ -290,31 +287,30 @@ function NeonSyphonCard() {
   };
 
   return (
-    <div className="rounded-xl border border-neon-cyan/40 bg-neon-cyan/5 p-4">
-      <div className="flex items-center gap-3">
-        <Radio className="h-8 w-8 shrink-0 text-neon-cyan" strokeWidth={1.75} />
+    <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+      <div className="flex items-center gap-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-neon-cyan">
+          <Radio className="h-5 w-5" strokeWidth={1.75} />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="font-display text-sm font-bold uppercase tracking-wide text-neon-cyan">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
             Neon Syphon
           </p>
-          <p className="text-xs text-neutral-500">Passive Extraction</p>
+          <p className="mt-0.5 text-sm text-neutral-500">
+            Tier {carTier} pays {reward} NEON every 24h
+          </p>
         </div>
       </div>
-
-      <p className="mt-3 font-mono text-[11px] uppercase tracking-wide text-neon-cyan/70">
-        Current: Tier {carTier} | Profit: {reward} NEON / 24h
-      </p>
 
       <motion.button
         type="button"
         onClick={handleClaim}
         disabled={!claimable}
-        whileHover={claimable ? { scale: 1.02 } : undefined}
-        whileTap={claimable ? { scale: 0.97 } : undefined}
-        className={`mt-3 w-full rounded-lg border-2 py-2.5 font-display text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
+        whileTap={claimable ? { scale: 0.98 } : undefined}
+        className={`mt-4 h-11 w-full rounded-lg text-sm font-semibold transition-colors disabled:cursor-not-allowed ${
           claimable
-            ? 'border-neon-cyan bg-neon-cyan/15 text-neon-cyan shadow-[0_0_16px_rgba(0,240,255,0.35)]'
-            : 'border-neutral-700 bg-black/20 text-neutral-500'
+            ? 'bg-neon-cyan text-black active:bg-neon-cyan/85'
+            : 'border border-neutral-800 bg-black/20 font-mono tabular-nums text-neutral-500'
         }`}
       >
         {claimable ? `Claim ${reward} NEON` : `Available in ${formatSyphonCountdown(msRemaining)}`}
@@ -326,7 +322,7 @@ function NeonSyphonCard() {
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="mt-2 text-center text-xs font-bold uppercase tracking-wider text-neon-cyan"
+            className="mt-2 text-center font-mono text-xs tabular-nums text-neon-cyan"
           >
             +{flash} NEON
           </motion.p>
@@ -884,7 +880,6 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
                   )
                 }
                 disabled={!canAffordBet}
-                whileHover={canAffordBet ? { scale: 1.05 } : undefined}
                 whileTap={canAffordBet ? { scale: 0.95 } : undefined}
                 className="mt-4 w-full rounded-lg border border-neon-magenta/50 bg-neon-magenta/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-neon-magenta transition-colors disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-transparent disabled:text-neutral-600"
               >
@@ -996,7 +991,6 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.8, duration: 0.25 }}
-                whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 className="mt-2 rounded-lg border border-neutral-600 bg-white/10 px-6 py-2.5 text-sm font-bold uppercase tracking-wide text-neutral-100"
               >

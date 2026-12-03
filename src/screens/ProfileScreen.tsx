@@ -9,6 +9,7 @@ import {
 import {
   ArrowLeft,
   ArrowUpFromLine,
+  ChevronDown,
   Clock,
   HelpCircle,
   Lock,
@@ -151,9 +152,9 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
         </div>
       </div>
 
-      <div className="rounded-xl border border-neon-magenta/40 bg-neon-magenta/10 p-4 text-center">
-        <p className="text-xs uppercase tracking-wider text-neon-magenta/80">
-          Syndicate Balance
+      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4 text-center">
+        <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">
+          NEON balance
         </p>
         <p className="mt-1 font-display text-3xl font-bold tabular-nums text-neon-magenta">
           {neon} NEON
@@ -161,8 +162,8 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
       </div>
 
       <div className={hasWallet ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'}>
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-neon-cyan/40 bg-neon-cyan/5 p-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-neon-cyan">TON Wallet</p>
+        <div className="panel-cut flex flex-col items-center justify-center gap-3 border border-neutral-800 bg-bg-panel/90 p-4">
+          <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">TON wallet</p>
           {hasWallet ? (
             // Same card, same address, on every device — storeWalletAddress is the one synced,
             // cross-device value, so this never depends on whether *this* device is the one that
@@ -208,7 +209,7 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
       </AnimatePresence>
 
       <div>
-        <p className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wider text-neutral-500">
+        <p className="mb-2 flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-neutral-500">
           <Clock className="h-3.5 w-3.5" strokeWidth={2} />
           History
         </p>
@@ -231,8 +232,8 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
                     </p>
                   </div>
                   <span
-                    className={`font-display text-sm tabular-nums ${
-                      entry.amount >= 0 ? 'text-green-400' : 'text-red-400'
+                    className={`font-mono text-sm tabular-nums ${
+                      entry.amount >= 0 ? 'text-toxic-green/90' : 'text-neutral-400'
                     }`}
                   >
                     {entry.amount >= 0 ? '+' : ''}
@@ -246,11 +247,14 @@ function ProfileScreenContent({ onBack, onReplayTutorial }: ProfileScreenAllProp
               <motion.button
                 type="button"
                 onClick={() => setIsHistoryExpanded((expanded) => !expanded)}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.97 }}
-                className="panel-cut-sm border border-neon-cyan/40 bg-neon-cyan/10 px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-neon-cyan transition-colors hover:border-neon-magenta/60 hover:bg-neon-magenta/10 hover:text-neon-magenta"
+                whileTap={{ scale: 0.98 }}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-neutral-800 text-sm text-neutral-400 transition-colors active:bg-neutral-800"
               >
-                {isHistoryExpanded ? 'HIDE ▲' : 'SHOW ALL ▼'}
+                {isHistoryExpanded ? 'Show less' : `Show all ${neonHistory.length}`}
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${isHistoryExpanded ? 'rotate-180' : ''}`}
+                  strokeWidth={1.75}
+                />
               </motion.button>
             )}
           </div>

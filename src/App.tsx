@@ -46,6 +46,16 @@ function App() {
   const cloudSync = useCloudSync();
   const { isTelegram, userFirstName, userPhotoUrl } = useTelegram();
   const [activeScreen, setActiveScreen] = useState<ScreenId>('garage');
+  // Which side the Garage car drives in from: the nav reads left→right (Scrapyard, Garage,
+  // Streets), so arriving from Streets brings the car in from the right, anything else from
+  // the left — the car moves the same way the tabs do.
+  const [garageEntryFrom, setGarageEntryFrom] = useState<'left' | 'right'>('left');
+  const changeScreen = (next: ScreenId) => {
+    if (next === 'garage' && next !== activeScreen) {
+      setGarageEntryFrom(activeScreen === 'race' ? 'right' : 'left');
+    }
+    setActiveScreen(next);
+  };
   const hasCompletedTutorial = useGameStore((state) => state.hasCompletedTutorial);
   const completeTutorial = useGameStore((state) => state.completeTutorial);
   const [forceTutorialOpen, setForceTutorialOpen] = useState(false);
@@ -145,7 +155,7 @@ function App() {
             ) : (
               <>
                 {activeScreen === 'junkyard' && <JunkyardScreen key="junkyard" />}
-                {activeScreen === 'garage' && <GarageScreen key="garage" />}
+                {activeScreen === 'garage' && <GarageScreen key="garage" carEntryFrom={garageEntryFrom} />}
                 {activeScreen === 'race' && <RaceScreen key="race" />}
               </>
             )}
@@ -155,7 +165,7 @@ function App() {
       </div>
 
       {activeOverlay === null && (
-        <BottomNav active={activeScreen} onChange={setActiveScreen} />
+        <BottomNav active={activeScreen} onChange={changeScreen} />
       )}
 
       </div>

@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Check, Coins, ShieldCheck, Siren, Skull, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, Check, ShieldCheck, Siren, Skull, TriangleAlert, X } from 'lucide-react';
 import { DrivingCar, type DriveMode } from '../components/DrivingCar';
 import { useGameStore } from '../game/store/GameStore';
 import { SMUGGLERS_RUN, type SmugglersRunSector } from '../game/config/economy';
@@ -15,6 +15,8 @@ interface SmugglersRunProps {
 }
 
 const TOTAL_SECTORS = SMUGGLERS_RUN.SECTORS.length;
+/** How long a sector takes to resolve on screen (the suspense beat before the result). */
+const ROLL_DURATION_MS = 1500;
 
 function getSectorStatus(
   sectorNumber: number,
@@ -64,7 +66,7 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
     setGameState('rolling');
     setCurrentSector(1);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, ROLL_DURATION_MS));
       const { runId: newRunId } = await startConvoy(SMUGGLERS_RUN.ENTRY_FEE_NEON);
       setRunId(newRunId);
       const { success } = await resolveSector(1, newRunId);
@@ -85,7 +87,7 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
     setGameState('rolling');
     setCurrentSector(nextSector);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, ROLL_DURATION_MS));
       const { success } = await resolveSector(nextSector, runId!);
       setGameState(success ? 'decision' : 'busted');
     } catch (err) {
@@ -157,8 +159,8 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
         </span>
       </div>
 
-      <div className="rounded-2xl border border-danger-red/25 bg-white/5 p-5 backdrop-blur-xl">
-        <CarStage carImage={carImage} gameState={gameState} />
+      <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4">
+        <CarStage carImage={carImage} gameState={gameState} currentSector={currentSector} />
         <div className="mt-3">
           <SectorTrack currentSector={currentSector} gameState={gameState} />
         </div>
@@ -202,6 +204,9 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
 interface CarStageProps {
   carImage: string;
   gameState: GameState;
+  /** Sectors cleared so far (the one being resolved while rolling) — sets how far up the
+   * stage the car has pushed. */
+  currentSector: number;
 }
 
 /** The player's own car, riding a "Mirrored Seamless Track" built from public/bg-tunnel.jpg — a
@@ -223,45 +228,114 @@ interface CarStageProps {
  * Rolling puts the car flat out (DrivingCar 'fast') and floors the track to 3s; a bust
  * desaturates/dims both the car and the track (as two independent filters, so they don't
  * compound into an over-darkened mess) and halts the scroll mid-frame. */
-function CarStage({ carImage, gameState }: CarStageProps) {
+function CarStage({ carImage, gameState, currentSector }: CarStageProps) {
   const isRolling = gameState === 'rolling';
   const isBusted = gameState === 'busted';
   const isCashedOut = gameState === 'cashed_out';
 
-  const trackModifier = isRolling ? 'is-rolling' : isBusted ? 'is-stopped' : '';
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageWidth, setStageWidth] = useState(0);
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(([entry]) => setStageWidth(entry.contentRect.width));
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
 
-  const stageSirenClass = isRolling
-    ? 'smuggler-stage-siren'
-    : isCashedOut
-      ? 'shadow-[inset_0_0_28px_rgba(57,255,20,0.35)]'
-      : '';
+  // Rolling opens with a nitro kick, then holds flat out for the rest of the sector.
+  const [isKicking, setIsKicking] = useState(false);
+  useEffect(() => {
+    if (!isRolling) return;
+    setIsKicking(true);
+    const timer = window.setTimeout(() => setIsKicking(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [isRolling, currentSector]);
 
-  // The tunnel always scrolls, so the car is always moving: an easy cruise between sectors,
-  // flat out while a sector resolves, dead on the road (smoking) once busted.
-  const driveMode: DriveMode = isRolling ? 'fast' : isBusted ? 'stalled' : 'cruise';
+  // A fresh run after a cash-out (car gone off the right edge) or a bust should start with the
+  // car rolling in from the left, not reversing back across the stage — so every return to
+  // idle remounts the car's mover and plays a drive-in from off-screen left.
+  const [runKey, setRunKey] = useState(0);
+  const previousStateRef = useRef(gameState);
+  useEffect(() => {
+    if (gameState === 'idle' && previousStateRef.current !== 'idle') setRunKey((key) => key + 1);
+    previousStateRef.current = gameState;
+  }, [gameState]);
+
+  // Busted: the rear steps out once as it's forced to a stop.
+  const [skidKey, setSkidKey] = useState(0);
+  useEffect(() => {
+    if (isBusted) setSkidKey((key) => key + 1);
+  }, [isBusted]);
+
+  const driveMode: DriveMode = isBusted
+    ? 'stalled'
+    : isRolling
+      ? isKicking
+        ? 'boost'
+        : 'fast'
+      : isCashedOut
+        ? 'fast'
+        : 'cruise';
+
+  // Where the car sits on the stage, as a share of the free width: it starts back by the
+  // entrance, gains ground with every sector cleared, lunges ahead while a sector resolves,
+  // and on a cash-out pulls clean off the right edge. A bust leaves it where it was caught.
+  const carWidth = Math.min(200, stageWidth * 0.54);
+  const freeWidth = Math.max(0, stageWidth - carWidth);
+  const clearedShare = Math.min(currentSector, TOTAL_SECTORS) / TOTAL_SECTORS;
+  const share = isRolling ? 0.12 + clearedShare * 0.5 + 0.18 : 0.06 + clearedShare * 0.5;
+  const carX = isCashedOut ? stageWidth + 24 : freeWidth * Math.min(share, 1);
+
+  const roadSpeed = isBusted ? 'is-stopped' : isRolling || isCashedOut ? 'is-fast' : '';
 
   return (
-    <div className={`relative h-48 overflow-hidden rounded-xl border border-white/5 ${stageSirenClass}`}>
-      {/* Layer 1 — the infinite mirrored track. */}
+    <div
+      ref={stageRef}
+      className={`relative h-48 overflow-hidden rounded-xl border border-white/5 ${
+        isRolling ? 'smuggler-stage-siren' : ''
+      }`}
+    >
+      {/* Layer 1 — the infinite mirrored tunnel. */}
       <div className="absolute inset-0 overflow-hidden">
         <div
-          className={`smuggler-track flex h-full w-[200%] ${trackModifier} ${
-            isBusted ? 'grayscale brightness-[0.4]' : ''
-          }`}
+          className={`smuggler-track flex h-full w-[200%] ${
+            isRolling || isCashedOut ? 'is-rolling' : isBusted ? 'is-stopped' : ''
+          } ${isBusted ? 'grayscale brightness-[0.4]' : ''}`}
         >
           <div className="h-full w-1/2 bg-[url('/bg-tunnel.jpg')] bg-cover bg-bottom bg-no-repeat" />
           <div className="h-full w-1/2 -scale-x-100 bg-[url('/bg-tunnel.jpg')] bg-cover bg-bottom bg-no-repeat" />
         </div>
       </div>
 
-      {/* Layer 2 — heavy vignette, anchoring a dark focal frame behind the car regardless of
-       * where the loop currently is. */}
-      <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,_transparent_0%,_rgba(0,0,0,0.9)_75%)]" />
+      {/* Layer 2 — vignette, so the car always sits on a calm dark field. */}
+      <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,_transparent_0%,_rgba(0,0,0,0.85)_80%)]" />
 
-      {/* Layer 3 — the car, above the vignette, driving in whatever mode the run is in. */}
-      <div className="absolute bottom-0 left-1/2 z-20 w-64 -translate-x-1/2">
-        <DrivingCar src={carImage} alt="Your convoy car" mode={driveMode} />
-      </div>
+      {/* Layer 3 — road surface with lane markings rushing under the car. */}
+      <div className={`smuggler-road z-10 ${roadSpeed}`} aria-hidden="true" />
+
+      {/* Layer 4 — the chase: red/blue light from behind while a sector resolves or once caught. */}
+      {(isRolling || isBusted) && (
+        <div className="smuggler-chase-light pointer-events-none absolute inset-y-0 left-0 z-10 w-1/2" aria-hidden="true" />
+      )}
+
+      {/* Layer 5 — the car itself. */}
+      <motion.div
+        key={runKey}
+        className="absolute bottom-0 left-0 z-20"
+        style={{ width: carWidth }}
+        initial={runKey > 0 ? { x: -carWidth - 24 } : false}
+        animate={{ x: carX }}
+        transition={
+          isCashedOut
+            ? { duration: 1.1, ease: [0.5, 0, 0.9, 0.5] }
+            : isBusted
+              ? { type: 'spring', stiffness: 260, damping: 30 }
+              : { type: 'spring', stiffness: 60, damping: 14 }
+        }
+      >
+        <DrivingCar src={carImage} alt="Your convoy car" mode={driveMode} skidKey={skidKey} />
+      </motion.div>
     </div>
   );
 }
@@ -349,14 +423,14 @@ interface IdleScreenProps {
 
 function IdleScreen({ canAffordFee, onStartEngine }: IdleScreenProps) {
   return (
-    <div className="rounded-2xl border border-danger-red/30 bg-white/5 p-5 text-center backdrop-blur-xl">
-      <p className="text-xs text-neutral-400">
+    <div className="panel-cut border border-neutral-800 bg-bg-panel/90 p-4 text-center">
+      <p className="text-sm text-neutral-400">
         4 sectors between you and the drop-off. Every sector cleared is a choice: bank it, or push
         deeper for worse odds and a bigger cut.
       </p>
 
       <div className="mt-4 rounded-lg border border-neutral-800 bg-black/20 py-3">
-        <p className="text-[10px] uppercase tracking-wider text-neutral-500">Entry Fee</p>
+        <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">Entry fee</p>
         <p className="font-display text-2xl font-bold tabular-nums text-neon-magenta">
           {SMUGGLERS_RUN.ENTRY_FEE_NEON.toLocaleString()} NEON
         </p>
@@ -366,11 +440,10 @@ function IdleScreen({ canAffordFee, onStartEngine }: IdleScreenProps) {
         type="button"
         onClick={onStartEngine}
         disabled={!canAffordFee}
-        whileHover={canAffordFee ? { scale: 1.03 } : undefined}
         whileTap={canAffordFee ? { scale: 0.97 } : undefined}
-        className="mt-4 w-full rounded-lg border border-danger-red/60 bg-danger-red/10 py-3.5 font-display text-sm font-bold uppercase tracking-wider text-danger-red shadow-[0_0_20px_rgba(255,0,60,0.25)] transition-colors disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-transparent disabled:text-neutral-600 disabled:shadow-none"
+        className="mt-4 h-12 w-full rounded-lg bg-danger-red text-sm font-semibold text-white transition-colors active:bg-danger-red/85 disabled:cursor-not-allowed disabled:bg-neutral-800 disabled:text-neutral-500"
       >
-        Start Engine
+        Start engine
       </motion.button>
       {!canAffordFee && (
         <p className="mt-2 text-center text-xs text-danger-red">Not enough NEON</p>
@@ -384,20 +457,34 @@ interface RollingScreenProps {
   chance: number;
 }
 
-/** The tense ~1.9s beat between committing to a sector and finding out the result. No plain
- * spinner — a strobing red/blue police-siren wash on the panel itself (.animate-siren-flash),
- * a rapidly vibrating siren icon, and a stuttering glitch-text readout, so the wait itself reads
- * as risk rather than a neutral loading state. */
+/** The suspense beat while a sector resolves. The chase itself plays on the CarStage above
+ * (nitro kick, flat out, police lights behind); this panel just says what's at stake and fills a
+ * bar over the roll so the wait has a visible end. */
 function RollingScreen({ sector, chance }: RollingScreenProps) {
   return (
-    <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 rounded-2xl border-2 p-6 backdrop-blur-xl animate-siren-flash">
-      <Siren className="h-14 w-14 text-white" strokeWidth={1.5} />
-      <p className="animate-text-glitch font-mono text-base font-bold uppercase tracking-wider text-white">
-        {'>> Evading Corp-Sec Scanners... <<'}
-      </p>
-      <p className="text-xs text-neutral-300">
-        Sector {sector} · {Math.round(chance * 100)}% Clear Chance
-      </p>
+    <div className="panel-cut border border-danger-red/40 bg-bg-panel/90 p-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-danger-red/30 bg-danger-red/10 text-danger-red">
+          <Siren className="h-5 w-5" strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
+            Running sector {sector}
+          </p>
+          <p className="mt-0.5 text-sm text-neutral-500">
+            Corp-Sec on your tail · {Math.round(chance * 100)}% to get through
+          </p>
+        </div>
+      </div>
+      {/* fills over the length of the roll, so the wait has a visible end */}
+      <div className="mt-4 h-1 overflow-hidden rounded-full bg-neutral-800">
+        <motion.div
+          className="h-full origin-left rounded-full bg-danger-red"
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: ROLL_DURATION_MS / 1000, ease: 'linear' }}
+        />
+      </div>
     </div>
   );
 }
@@ -425,57 +512,46 @@ function DecisionScreen({
   onPush,
 }: DecisionScreenProps) {
   return (
-    <div className="rounded-2xl border border-toxic-green/30 bg-white/5 p-5 backdrop-blur-xl">
+    <div className="panel-cut border border-toxic-green/40 bg-bg-panel/90 p-4">
       <div className="flex items-center justify-center gap-1.5 text-toxic-green">
-        <ShieldCheck className="h-4 w-4" strokeWidth={2} />
-        <p className="text-[10px] uppercase tracking-wider text-neutral-500">
-          Sector {currentSector} Clear
-        </p>
+        <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
+        <p className="font-mono text-xs uppercase tracking-wider">Sector {currentSector} clear</p>
       </div>
-      <p className="text-center font-display text-4xl font-bold tabular-nums text-toxic-green">
-        {currentLoot.toLocaleString()} NEON
+      <p className="mt-2 text-center font-display text-4xl font-bold tabular-nums text-neutral-100">
+        {currentLoot.toLocaleString()} <span className="text-neon-magenta">NEON</span>
       </p>
-      <p className="text-center text-[10px] uppercase tracking-wider text-neutral-600">
-        Current Haul
-      </p>
+      <p className="mt-1 text-center text-sm text-neutral-500">Your haul so far</p>
 
       <div className="mt-5 flex flex-col gap-3">
         <motion.button
           type="button"
           onClick={onCashOut}
           disabled={isBusy}
-          whileHover={!isBusy ? { scale: 1.02 } : undefined}
           whileTap={!isBusy ? { scale: 0.98 } : undefined}
-          className="animate-safe-pulse flex flex-col items-center gap-0.5 rounded-xl border-2 border-toxic-green bg-toxic-green/10 py-4 transition-opacity disabled:opacity-50"
+          className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg bg-toxic-green text-black transition-colors active:bg-toxic-green/85 disabled:opacity-50"
         >
-          <span className="font-display text-base font-bold uppercase tracking-wider text-toxic-green">
-            Cash Out
-          </span>
-          <span className="text-[10px] uppercase tracking-wider text-toxic-green/70">
-            Safe · Bank {currentLoot.toLocaleString()} NEON
+          <span className="text-sm font-semibold">Cash out</span>
+          <span className="font-mono text-xs tabular-nums text-black/70">
+            Bank {currentLoot.toLocaleString()} NEON
           </span>
         </motion.button>
 
         {isFinalSector || !nextSector ? (
-          <p className="text-center text-[10px] uppercase tracking-wider text-neutral-600">
-            Final sector cleared — no further sectors to push into.
-          </p>
+          <p className="text-center text-sm text-neutral-500">Final sector cleared — nothing left to push into</p>
         ) : (
           <motion.button
             type="button"
             onClick={onPush}
             disabled={isBusy}
-            whileHover={!isBusy ? { scale: 1.02 } : undefined}
             whileTap={!isBusy ? { scale: 0.98 } : undefined}
-            className="animate-danger-pulse flex flex-col items-center gap-0.5 rounded-xl border-2 border-danger-red bg-danger-red/10 py-4 transition-opacity disabled:opacity-50"
+            className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-danger-red/60 text-danger-red transition-colors active:bg-danger-red/10 disabled:opacity-50"
           >
-            <span className="animate-text-glitch flex items-center gap-1.5 font-display text-base font-bold uppercase tracking-wider text-danger-red">
-              <TriangleAlert className="h-4 w-4" strokeWidth={2.5} />
-              Push to Sector {currentSector + 1}
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <TriangleAlert className="h-4 w-4" strokeWidth={1.75} />
+              Push to sector {currentSector + 1}
             </span>
-            <span className="text-[10px] uppercase tracking-wider text-danger-red/70">
-              High Risk · {Math.round(nextSector.successChance * 100)}% Clear · ×
-              {nextSector.rewardMultiplier} Reward
+            <span className="font-mono text-xs tabular-nums text-danger-red/70">
+              {Math.round(nextSector.successChance * 100)}% to clear · ×{nextSector.rewardMultiplier} reward
             </span>
           </motion.button>
         )}
@@ -492,45 +568,17 @@ interface BustedScreenProps {
 function BustedScreen({ onBackToHub, onRunItBack }: BustedScreenProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="flex min-h-[45vh] flex-col items-center justify-center gap-4 rounded-2xl border border-danger-red/40 bg-black/60 p-6 text-center backdrop-blur-xl"
+      className="panel-cut flex flex-col items-center gap-2 border border-danger-red/40 bg-bg-panel/90 p-6 text-center"
     >
-      <Skull
-        className="h-14 w-14 text-danger-red drop-shadow-[0_0_20px_rgba(255,0,60,0.75)]"
-        strokeWidth={1.5}
-      />
-      <div>
-        <p className="animate-text-glitch font-display text-3xl font-bold uppercase leading-tight tracking-wider text-danger-red">
-          System Lockdown
-        </p>
-        <p className="mt-1 font-mono text-sm uppercase tracking-[0.3em] text-danger-red/80">
-          // Cargo Seized //
-        </p>
-      </div>
-      <p className="text-xs text-neutral-600">
-        Entry fee forfeited — the run is over.
+      <Skull className="h-8 w-8 text-danger-red" strokeWidth={1.5} />
+      <p className="mt-1 font-display text-xl font-bold uppercase tracking-wide text-neutral-100">
+        Busted
       </p>
-
-      <div className="mt-2 flex w-full flex-col gap-2">
-        <motion.button
-          type="button"
-          onClick={onRunItBack}
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
-          className="w-full rounded-lg border border-danger-red/50 bg-danger-red/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-danger-red"
-        >
-          Run It Back
-        </motion.button>
-        <button
-          type="button"
-          onClick={onBackToHub}
-          className="w-full rounded-lg border border-neutral-700 py-2.5 text-xs uppercase tracking-wide text-neutral-400"
-        >
-          Back to Hub
-        </button>
-      </div>
+      <p className="text-sm text-neutral-500">Corp-Sec seized the cargo. The entry fee is gone</p>
+      <RunEndActions onRunItBack={onRunItBack} onBackToHub={onBackToHub} />
     </motion.div>
   );
 }
@@ -544,40 +592,39 @@ interface CashedOutScreenProps {
 function CashedOutScreen({ payout, onBackToHub, onRunItBack }: CashedOutScreenProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="flex min-h-[45vh] flex-col items-center justify-center gap-4 rounded-2xl border border-toxic-green/40 bg-black/60 p-6 text-center backdrop-blur-xl"
+      className="panel-cut flex flex-col items-center gap-2 border border-toxic-green/40 bg-bg-panel/90 p-6 text-center"
     >
-      <Coins
-        className="h-14 w-14 text-toxic-green drop-shadow-[0_0_20px_rgba(57,255,20,0.75)]"
-        strokeWidth={1.5}
-      />
-      <p className="font-display text-2xl font-bold uppercase tracking-wider text-toxic-green">
-        Transfer Complete
+      <ShieldCheck className="h-8 w-8 text-toxic-green" strokeWidth={1.5} />
+      <p className="mt-1 font-mono text-xs uppercase tracking-wider text-neutral-500">Delivered</p>
+      <p className="font-display text-4xl font-bold tabular-nums text-neutral-100">
+        +{payout.toLocaleString()} <span className="text-neon-magenta">NEON</span>
       </p>
-      <p className="font-display text-4xl font-bold tabular-nums text-toxic-green">
-        +{payout.toLocaleString()} NEON
-      </p>
-
-      <div className="mt-2 flex w-full flex-col gap-2">
-        <motion.button
-          type="button"
-          onClick={onRunItBack}
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
-          className="w-full rounded-lg border border-toxic-green/60 bg-toxic-green/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-toxic-green"
-        >
-          Run It Back
-        </motion.button>
-        <button
-          type="button"
-          onClick={onBackToHub}
-          className="w-full rounded-lg border border-neutral-700 py-2.5 text-xs uppercase tracking-wide text-neutral-400"
-        >
-          Back to Hub
-        </button>
-      </div>
+      <RunEndActions onRunItBack={onRunItBack} onBackToHub={onBackToHub} />
     </motion.div>
+  );
+}
+
+function RunEndActions({ onRunItBack, onBackToHub }: { onRunItBack: () => void; onBackToHub: () => void }) {
+  return (
+    <div className="mt-4 grid w-full grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={onBackToHub}
+        className="h-11 rounded-lg border border-neutral-700 text-sm font-semibold text-neutral-300 active:bg-neutral-800"
+      >
+        Back to hub
+      </button>
+      <motion.button
+        type="button"
+        onClick={onRunItBack}
+        whileTap={{ scale: 0.98 }}
+        className="h-11 rounded-lg bg-neutral-100 text-sm font-semibold text-black active:bg-neutral-300"
+      >
+        Run it back
+      </motion.button>
+    </div>
   );
 }

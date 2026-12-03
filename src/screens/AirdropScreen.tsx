@@ -62,16 +62,16 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
         <span className="w-10" aria-hidden="true" />
       </div>
 
-      <div className="rounded-xl border border-neon-magenta/40 bg-neon-magenta/10 p-4 text-center">
-        <div className="flex items-center justify-center gap-1.5 text-neon-magenta">
-          <Rocket className="h-4 w-4" strokeWidth={2} />
-          <p className="font-display text-sm font-bold uppercase tracking-widest">
-            $NEON TGE: Coming Soon
+      <div className="panel-cut flex items-center gap-4 border border-neutral-800 bg-bg-panel/90 p-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-neon-magenta">
+          <Rocket className="h-5 w-5" strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0">
+          <p className="font-display text-sm font-semibold uppercase tracking-wide text-neutral-100">
+            $NEON TGE coming soon
           </p>
+          <p className="mt-0.5 text-sm text-neutral-500">Complete every quest to qualify for the airdrop</p>
         </div>
-        <p className="mt-1 text-xs text-neon-magenta/70">
-          Complete all quests to participate in the airdrop.
-        </p>
       </div>
 
       <div className="panel-cut relative overflow-hidden border border-neon-cyan/40 bg-bg-panel p-4">
@@ -215,89 +215,79 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
 
   return (
     <div
-      className={`rounded-xl border p-4 ${
-        isClaimed
-          ? 'border-toxic-green/40 bg-toxic-green/5'
-          : isComplete
-            ? 'border-neon-magenta/50 bg-neon-magenta/10'
-            : 'border-neutral-800 bg-bg-panel/60'
+      className={`panel-cut border bg-bg-panel/90 p-4 ${
+        isComplete && !isClaimed ? 'border-neon-magenta/50' : 'border-neutral-800'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p
-            className={`font-display text-sm font-bold uppercase tracking-wide ${
-              isClaimed ? 'text-toxic-green' : isComplete ? 'text-neon-magenta' : 'text-neutral-300'
+            className={`font-display text-sm font-semibold uppercase tracking-wide ${
+              isClaimed ? 'text-neutral-500' : 'text-neutral-100'
             }`}
           >
             {quest.title}
           </p>
-          <p className="mt-0.5 text-xs text-neutral-500">{quest.description}</p>
+          <p className="mt-1 text-sm text-neutral-500">{quest.description}</p>
         </div>
-        <span className="shrink-0 text-right font-display text-sm font-bold tabular-nums text-neon-magenta">
+        <span
+          className={`shrink-0 text-right font-mono text-sm tabular-nums ${
+            isClaimed ? 'text-neutral-500' : 'text-neon-magenta'
+          }`}
+        >
           +{rewardLabel}
         </span>
       </div>
 
-      {/* Per-quest completion indicator — a plain progress bar for every quest, plus a
-         current/target fraction for the three quests whose target is more than a single
-         boolean flip (Tier 10, 10 Wins, 3 Friends); the two boolean milestones (wallet
-         connected, Syndicate joined) just show the bar itself, empty or full. */}
-      <div className="mt-2.5">
-        {progressValue.target > 1 && (
-          <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wide text-neutral-500">
-            <span>Progress</span>
-            <span className="tabular-nums text-neutral-400">
-              {progressValue.current} / {progressValue.target}
-            </span>
-          </div>
-        )}
-        <div className="h-1.5 w-full overflow-hidden rounded-full border border-neutral-800 bg-black/30">
+      {/* Progress: a thin bar for every quest, plus current/target for the multi-step ones. */}
+      <div className="mt-3 flex items-center gap-3">
+        <div className="h-1 flex-1 overflow-hidden rounded-full bg-neutral-800">
           <motion.div
-            className={`h-full rounded-full ${barColorClass}`}
+            className={`h-full rounded-full ${isClaimed ? 'bg-neutral-600' : barColorClass}`}
             animate={{ width: `${fillPercent}%` }}
             transition={{ duration: 0.4, ease: 'easeOut' }}
           />
         </div>
+        {progressValue.target > 1 && (
+          <span className="shrink-0 font-mono text-xs tabular-nums text-neutral-500">
+            {progressValue.current}/{progressValue.target}
+          </span>
+        )}
       </div>
 
-      <motion.button
-        type="button"
-        onClick={handleQuestAction}
-        disabled={!canInteract}
-        whileHover={canInteract ? { scale: 1.02 } : undefined}
-        whileTap={canInteract ? { scale: 0.97 } : undefined}
-        className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border-2 py-2 font-display text-xs font-bold uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
-          isClaimed
-            ? 'border-toxic-green/40 bg-toxic-green/5 text-toxic-green/70'
-            : isComplete
-              ? 'border-neon-magenta bg-neon-magenta/15 text-neon-magenta'
-              : hasActionLink
-                ? 'border-amber/80 bg-amber/15 text-amber'
-                : 'border-neutral-700 bg-black/20 text-neutral-500'
-        }`}
-      >
-        {isVerifying ? (
-          'Verifying...'
-        ) : isClaimed ? (
-          <>
-            <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-            Claimed
-          </>
-        ) : hasActionLink && !isComplete ? (
-          <>
-            <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.5} />
-            Verify
-          </>
-        ) : isComplete ? (
-          'Claim Reward'
-        ) : (
-          <>
-            <Lock className="h-3.5 w-3.5" strokeWidth={2} />
-            In Progress
-          </>
-        )}
-      </motion.button>
+      {isClaimed ? (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-toxic-green/80">
+          <Check className="h-3.5 w-3.5" strokeWidth={2} />
+          Reward claimed
+        </p>
+      ) : canInteract ? (
+        <motion.button
+          type="button"
+          onClick={handleQuestAction}
+          whileTap={{ scale: 0.98 }}
+          className={`mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors ${
+            isComplete
+              ? 'bg-neon-magenta text-black active:bg-neon-magenta/85'
+              : 'border border-amber/60 text-amber active:bg-amber/10'
+          }`}
+        >
+          {isVerifying ? (
+            'Verifying…'
+          ) : isComplete ? (
+            'Claim reward'
+          ) : (
+            <>
+              <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
+              {hasSubscribed ? 'Check subscription' : 'Open'}
+            </>
+          )}
+        </motion.button>
+      ) : (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-neutral-600">
+          <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+          Unlocks when complete
+        </p>
+      )}
     </div>
   );
 }

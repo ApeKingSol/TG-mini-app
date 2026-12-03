@@ -494,7 +494,6 @@ function NoActiveRaidPanel({
             type="button"
             onClick={onStartRaid}
             disabled={isStartingRaid}
-            whileHover={!isStartingRaid ? { scale: 1.02 } : undefined}
             whileTap={!isStartingRaid ? { scale: 0.97 } : undefined}
             className="mt-1 w-full rounded-xl border-2 border-danger-red bg-danger-red/15 py-3 font-display text-sm font-bold uppercase tracking-wider text-danger-red shadow-[0_0_20px_rgba(255,0,60,0.3)] transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -568,7 +567,6 @@ function BossDefeatedPanel({
         type="button"
         onClick={onClaim}
         disabled={alreadyClaimed || isClaiming}
-        whileHover={!alreadyClaimed && !isClaiming ? { scale: 1.02 } : undefined}
         whileTap={!alreadyClaimed && !isClaiming ? { scale: 0.97 } : undefined}
         className={`w-full rounded-lg border-2 py-3 font-display text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
           alreadyClaimed
@@ -706,7 +704,6 @@ function AttackIdlePanel({
         type="button"
         onClick={onBeginTapping}
         disabled={!canAttack}
-        whileHover={canAttack ? { scale: 1.02 } : undefined}
         whileTap={canAttack ? { scale: 0.97 } : undefined}
         className={`flex items-center justify-center gap-2 rounded-xl border-2 py-4 font-display text-base font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
           canAttack
