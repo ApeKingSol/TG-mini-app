@@ -32,8 +32,6 @@ function getSectorStatus(
 
 export function SmugglersRun({ onExit }: SmugglersRunProps) {
   const neon = useGameStore((state) => state.neon);
-  const spendNeon = useGameStore((state) => state.spendNeon);
-  const addNeon = useGameStore((state) => state.addNeon);
   const carTier = useGameStore((state) => state.carTier);
   const carImage = getCarTier(carTier).image;
 
@@ -67,21 +65,29 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
 
   const handleStartEngine = async () => {
     if (!canAffordFee || isBusy) return;
-    if (!spendNeon(SMUGGLERS_RUN.ENTRY_FEE_NEON, "Smuggler's Run — Entry Fee")) return;
-    track('smugglers_started', { fee: SMUGGLERS_RUN.ENTRY_FEE_NEON });
     setIsBusy(true);
     setGameState('rolling');
     setCurrentSector(1);
+    let newRunId: string;
+    try {
+      // The server takes the entry fee here; if this fails nothing was charged.
+      ({ runId: newRunId } = await startConvoy());
+    } catch (err) {
+      console.error(err);
+      setGameState('idle');
+      setCurrentSector(0);
+      setIsBusy(false);
+      return;
+    }
+    track('smugglers_started', { fee: SMUGGLERS_RUN.ENTRY_FEE_NEON });
+    setRunId(newRunId);
     try {
       await new Promise((resolve) => setTimeout(resolve, ROLL_DURATION_MS));
-      const { runId: newRunId } = await startConvoy(SMUGGLERS_RUN.ENTRY_FEE_NEON);
-      setRunId(newRunId);
       const { success } = await resolveSector(1, newRunId);
       setGameState(success ? 'decision' : 'busted');
     } catch (err) {
       console.error(err);
-      setGameState('idle');
-      addNeon(SMUGGLERS_RUN.ENTRY_FEE_NEON, "Smuggler's Run — Refund");
+      setGameState('busted');
     } finally {
       setIsBusy(false);
     }
@@ -109,18 +115,13 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
     if (isBusy || !currentSectorConfig) return;
     setIsBusy(true);
     try {
-      const { finalMultiplier, payout } = await cashOutConvoy(currentSectorConfig.rewardMultiplier, runId!);
-      const finalPayout = payout ?? Math.round(SMUGGLERS_RUN.ENTRY_FEE_NEON * finalMultiplier);
-      addNeon(finalPayout, "Smuggler's Run — Cash Out");
-      setFinalPayout(finalPayout);
+      // The server pays out from its own record of the run.
+      const { payout } = await cashOutConvoy(runId!);
+      setFinalPayout(payout);
       setGameState('cashed_out');
     } catch (err) {
+      // Nothing was paid; the run is still open server-side, so the player can try again.
       console.error(err);
-      // Fallback
-      const finalPayout = Math.round(SMUGGLERS_RUN.ENTRY_FEE_NEON * currentSectorConfig.rewardMultiplier);
-      addNeon(finalPayout, "Smuggler's Run — Cash Out (Fallback)");
-      setFinalPayout(finalPayout);
-      setGameState('cashed_out');
     } finally {
       setIsBusy(false);
     }

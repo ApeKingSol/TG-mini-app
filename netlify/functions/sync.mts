@@ -1,107 +1,90 @@
-import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
+import {
+  isNewerClientState,
+  jsonResponse,
+  mergeClientState,
+  readSave,
+  toPlayerPayload,
+  updateSave,
+} from './_shared/saves';
 import { supabase } from '../../server/supabase';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 
-/** GET returns the caller's own saved state (or null if they've never synced), POST
- * overwrites it. Both are scoped strictly to the Telegram user id proven by initData —
- * there's no way to read or write anyone else's save through this endpoint. */
+/** GET returns the caller's own save (or null if they've never synced); POST merges a client push
+ * into it. Both are scoped strictly to the Telegram user id proven by initData.
+ *
+ * POST never takes a server-owned field ($NEON, racesWon, carTier, referral counters, claim
+ * cooldowns, boosts — see SERVER_OWNED_KEYS in src/game/config/syncFields.ts) from the client:
+ * those keep whatever the server already holds, and only server endpoints change them. Scrap,
+ * purchases and stats are accepted only within what the player could have earned and paid for
+ * since the last save (see mergeClientState in _shared/saves.ts). The response carries the save
+ * as the server now holds it, so the client adopts the server's numbers. */
 export default async (req: Request) => {
   try {
-  const store = getStore('game-saves');
+    if (req.method === 'GET') {
+      const user = verifyInitData(req.headers.get('x-telegram-init-data') ?? '', BOT_TOKEN);
+      if (!user) return jsonResponse({ error: 'invalid or missing Telegram initData' }, 401);
 
-  if (req.method === 'GET') {
-    const user = verifyInitData(req.headers.get('x-telegram-init-data') ?? '', BOT_TOKEN);
-    if (!user) {
-      return new Response(JSON.stringify({ error: 'invalid or missing Telegram initData' }), {
-        status: 401,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-    const saved = (await store.get(user.id, { type: 'json' })) as Record<string, any> | null;
-
-    if (saved && (saved.syndicateId === undefined || saved.syndicateId === null) && supabase) {
-      try {
-        const { data } = await supabase.from('profiles').select('syndicate_id').eq('id', user.id).maybeSingle();
-        if (data?.syndicate_id) {
-          saved.syndicateId = data.syndicate_id;
-        }
-      } catch {}
-    }
-
-    return new Response(JSON.stringify({ state: saved ?? null }), {
-      headers: { 'content-type': 'application/json' },
-    });
-  }
-
-  if (req.method === 'POST') {
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
-      return new Response(JSON.stringify({ error: 'invalid JSON body' }), {
-        status: 400,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-    // initData travels inside the body (not just the header) because the "push on tab
-    // hide" call goes through navigator.sendBeacon, which can't set custom headers —
-    // sendBeacon exists specifically because a plain fetch() started right as a page is
-    // backgrounded/closed is liable to get cut off before it completes (this was silently
-    // losing every save-on-close push on iOS, where backgrounding suspends JS almost
-    // immediately, while it happened to still work on desktop).
-    const payload = body as { initData?: unknown; state?: unknown } | null;
-    const user = verifyInitData(extractInitData(req, payload), BOT_TOKEN);
-    if (!user) {
-      return new Response(JSON.stringify({ error: 'invalid or missing Telegram initData' }), {
-        status: 401,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-
-    const state = payload?.state as Record<string, any> | undefined;
-    if (!state || typeof state !== 'object' || typeof state.lastSaved !== 'number') {
-      return new Response(JSON.stringify({ error: 'body.state must include a numeric lastSaved' }), {
-        status: 400,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-
-    // Explicitly normalize and attach syndicateId field
-    const syndicateId = state.syndicateId ?? state.syndicate_id ?? null;
-    state.syndicateId = syndicateId;
-
-    // Last-write-wins guard: refuse to overwrite an existing save with one that isn't
-    // strictly newer.
-    const existing = (await store.get(user.id, { type: 'json' })) as { lastSaved?: number } | null;
-    if (existing && typeof existing.lastSaved === 'number' && existing.lastSaved >= state.lastSaved) {
-      return new Response(JSON.stringify({ error: 'stale write rejected', state: existing }), {
-        status: 409,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-
-    await store.setJSON(user.id, state);
-
-    if (supabase) {
-      const { error: upsertError } = await supabase.from('profiles').upsert(
-        { id: user.id, syndicate_id: syndicateId, updated_at: new Date().toISOString() },
-        { onConflict: 'id' }
-      );
-      if (upsertError) {
-        console.warn('[sync.mts] Supabase profile upsert warning:', upsertError);
+      const saved = await readSave(user.id);
+      if (saved && (saved.syndicateId === undefined || saved.syndicateId === null) && supabase) {
+        try {
+          const { data } = await supabase.from('profiles').select('syndicate_id').eq('id', user.id).maybeSingle();
+          if (data?.syndicate_id) saved.syndicateId = data.syndicate_id;
+        } catch {}
       }
+      if (!saved) return jsonResponse({ state: null, player: null });
+      const player = toPlayerPayload(saved);
+      return jsonResponse({ state: player.state, player });
     }
 
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { 'content-type': 'application/json' },
-    });
-  }
+    if (req.method === 'POST') {
+      let body: unknown;
+      try {
+        body = await req.json();
+      } catch {
+        return jsonResponse({ error: 'invalid JSON body' }, 400);
+      }
+      // initData travels inside the body (not just the header) because the "push on tab hide"
+      // call goes through navigator.sendBeacon, which can't set custom headers.
+      const payload = body as { initData?: unknown; state?: unknown } | null;
+      const user = verifyInitData(extractInitData(req, payload), BOT_TOKEN);
+      if (!user) return jsonResponse({ error: 'invalid or missing Telegram initData' }, 401);
 
-  return new Response('Method Not Allowed', { status: 405 });
+      const state = payload?.state as Record<string, any> | undefined;
+      if (!state || typeof state !== 'object' || typeof state.lastSaved !== 'number') {
+        return jsonResponse({ error: 'body.state must include a numeric lastSaved' }, 400);
+      }
+
+      const outcome = await updateSave(user.id, (current, now) => {
+        // Last-write-wins across devices: a push that isn't strictly newer than the stored save
+        // is refused, and the caller adopts the stored one from the 409 body.
+        if (!isNewerClientState(current, state)) {
+          return { error: 'stale write rejected', status: 409 };
+        }
+        return { record: mergeClientState(current, state, now, user), result: null };
+      });
+
+      if (!outcome.ok) {
+        const player = outcome.record ? toPlayerPayload(outcome.record) : null;
+        return jsonResponse({ error: outcome.error, state: player?.state ?? null, player }, outcome.status);
+      }
+
+      if (supabase) {
+        const { error: upsertError } = await supabase.from('profiles').upsert(
+          { id: user.id, syndicate_id: outcome.record.syndicateId ?? null, updated_at: new Date().toISOString() },
+          { onConflict: 'id' },
+        );
+        if (upsertError) console.warn('[sync.mts] Supabase profile upsert warning:', upsertError);
+      }
+
+      return jsonResponse({ ok: true, player: toPlayerPayload(outcome.record) });
+    }
+
+    return new Response('Method Not Allowed', { status: 405 });
   } catch (e: any) {
-    return new Response(JSON.stringify({ error: e.message || String(e), stack: e.stack }), { status: 500 });
+    console.error('[sync.mts]', e);
+    return jsonResponse({ error: 'internal error' }, 500);
   }
 };
 

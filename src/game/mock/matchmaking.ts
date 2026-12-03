@@ -1,5 +1,7 @@
 import { WebApp, isRunningInTelegram } from '../../lib/telegram';
 import type { LeagueId } from '../config/carTiers';
+import type { ServerPlayerPayload } from '../config/syncFields';
+import { applyPlayerPayload } from '../api/serverApi';
 
 /**
  * Auto-Drag matchmaking API surface — backed by netlify/functions/matchmaking.mts (Netlify
@@ -95,7 +97,13 @@ export function hostMatchToDatabase(
       carTier: playerTier,
     }),
     cache: 'no-store',
-  }).then((response) => parseJsonOrThrow<{ matchId: string }>(response));
+  })
+    .then((response) => parseJsonOrThrow<{ matchId: string; player?: ServerPlayerPayload }>(response))
+    .then(({ matchId, player }) => {
+      // The server took the bet into escrow when listing the race.
+      applyPlayerPayload(player);
+      return { matchId };
+    });
 }
 
 /** Polls the server for a real opponent having accepted this hosted match — there's no
@@ -106,7 +114,7 @@ export function hostMatchToDatabase(
  * explicit cancel is immediate). */
 export function subscribeToMatchResult(
   matchId: string,
-  onMatched: (opponent: OpenChallenge) => void,
+  onMatched: (opponent: OpenChallenge, player: ServerPlayerPayload | null) => void,
 ): () => void {
   let cancelled = false;
 
@@ -118,12 +126,22 @@ export function subscribeToMatchResult(
       body: JSON.stringify({ initData: WebApp.initData, action: 'status', matchId }),
       cache: 'no-store',
     })
-      .then((response) => parseJsonOrThrow<{ status: string; opponent?: OpenChallenge }>(response))
+      .then((response) =>
+        parseJsonOrThrow<{ status: string; opponent?: OpenChallenge; player?: ServerPlayerPayload }>(response),
+      )
       .then((body) => {
         if (cancelled) return;
         if (body.status === 'matched' && body.opponent) {
           cancelled = true;
-          onMatched(body.opponent);
+          // The payout (if any) is already in this save; the caller applies it when the race
+          // animation ends.
+          onMatched(body.opponent, body.player ?? null);
+          return;
+        }
+        if (body.status === 'cancelled' || body.status === 'not_found') {
+          // Expired unaccepted — the server refunded the bet.
+          cancelled = true;
+          applyPlayerPayload(body.player);
           return;
         }
         intervalId = window.setTimeout(poll, STATUS_POLL_INTERVAL_MS);
@@ -145,7 +163,10 @@ export function subscribeToMatchResult(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ initData: WebApp.initData, action: 'cancel', matchId }),
       cache: 'no-store',
-    }).catch(() => {});
+    })
+      .then((response) => response.json())
+      .then((body: { player?: ServerPlayerPayload }) => applyPlayerPayload(body.player)) // refund
+      .catch(() => {});
   };
 }
 
@@ -156,7 +177,10 @@ export function subscribeToMatchResult(
  * mock version of this function: the accepter's tier has to reach the server somehow so the
  * *host's* status poll can show an honest opponent car tier instead of a guess — see
  * RaceScreen.tsx's handleAcceptMatch, the one call site, for where it's threaded through. */
-export function acceptMatchFromDatabase(matchId: string, carTier: number): Promise<OpenChallenge> {
+export function acceptMatchFromDatabase(
+  matchId: string,
+  carTier: number,
+): Promise<{ opponent: OpenChallenge; player: ServerPlayerPayload | null }> {
   if (!isRunningInTelegram()) return requireTelegram();
   return fetch(MATCHMAKING_ENDPOINT, {
     method: 'POST',
@@ -164,6 +188,6 @@ export function acceptMatchFromDatabase(matchId: string, carTier: number): Promi
     body: JSON.stringify({ initData: WebApp.initData, action: 'accept', matchId, carTier }),
     cache: 'no-store',
   })
-    .then((response) => parseJsonOrThrow<{ opponent: OpenChallenge }>(response))
-    .then((body) => body.opponent);
+    .then((response) => parseJsonOrThrow<{ opponent: OpenChallenge; player?: ServerPlayerPayload }>(response))
+    .then((body) => ({ opponent: body.opponent, player: body.player ?? null }));
 }

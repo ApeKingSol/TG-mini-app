@@ -11,6 +11,8 @@ import { registerReferralIfNewPlayer } from '../game/mock/referralsApi';
 import { fetchMySyndicate } from '../game/mock/syndicateApi';
 import { supabase } from '../lib/supabase';
 import type { PlayerState } from '../game/types';
+import type { ServerPlayerPayload } from '../game/config/syncFields';
+import { applyPlayerPayload } from '../game/api/serverApi';
 
 const SYNC_ENDPOINT = '/api/sync';
 /** How often local state gets pushed to the backend while the app is open. Kept short both
@@ -41,33 +43,22 @@ const INITIAL_PULL_RETRY_MS = 2_000;
  * never mutating in place. Used to push immediately after something worth not losing,
  * rather than waiting for the next scheduled interval tick that a suspended WebView might
  * not live to see. */
+// Server-owned fields ($NEON, carTier, racesWon, ... — see SERVER_OWNED_KEYS) aren't listed:
+// they only ever change by adopting a server response, which needs no push back.
 const SIGNIFICANT_KEYS = [
-  'neon',
-  'carTier',
   'partsPurchased',
   'inventory',
   'installedUpgrades',
   'upgrades',
   'pendingCalibrationPart',
-  'car',
   'maxEnergy',
-  'neonHistory',
   'critChance',
   'critMultiplier',
   'scrapPerClick',
   'scrapPerSecond',
-  'dailyRewardStreak',
-  'boostEndsAt',
-  'lastNeonSyphonTime',
   'walletAddress',
-  'racesWon',
-  'claimedQuests',
-  'lastClaimedBossId',
   'lastBossAttackTime',
   'syndicateId',
-  'unclaimedNeon',
-  'unclaimedScrap',
-  'validReferralsCount',
 ] as const satisfies readonly (keyof PlayerState)[];
 
 /** Surfaced to the Profile screen so sync problems are actually observable instead of a
@@ -108,11 +99,14 @@ const initialStatus: CloudSyncStatus = {
   remoteScrapAtLastPull: null,
 };
 
-async function fetchRemoteState(initData: string): Promise<PlayerState | null> {
+async function fetchRemoteState(
+  initData: string,
+): Promise<{ remote: PlayerState | null; player: ServerPlayerPayload | null }> {
   const res = await fetch(SYNC_ENDPOINT, { headers: { 'x-telegram-init-data': initData } });
   if (!res.ok) throw new Error(`GET /api/sync -> ${res.status}`);
-  const body = (await res.json()) as { state: unknown };
+  const body = (await res.json()) as { state: unknown; player?: ServerPlayerPayload | null };
   const remote = body.state;
+  const player = body.player ?? null;
   // Minimal shape guard — a malformed or future-schema blob shouldn't get force-fed into
   // hydrateFromRemote's blind `set()`.
   if (
@@ -121,9 +115,9 @@ async function fetchRemoteState(initData: string): Promise<PlayerState | null> {
     typeof (remote as PlayerState).lastSaved !== 'number' ||
     typeof (remote as PlayerState).scrap !== 'number'
   ) {
-    return null;
+    return { remote: null, player: null };
   }
-  return remote as PlayerState;
+  return { remote: remote as PlayerState, player };
 }
 
 /** Discriminates a plain success from the backend refusing a stale write (see sync.mts's POST
@@ -132,7 +126,7 @@ async function fetchRemoteState(initData: string): Promise<PlayerState | null> {
  * immediately instead of quietly losing the write and waiting for the next scheduled pull. */
 type PushOutcome =
   | { ok: true }
-  | { ok: false; conflictState: PlayerState | null };
+  | { ok: false; conflictState: PlayerState | null; player: ServerPlayerPayload | null };
 
 async function pushState(initData: string, state: PlayerState): Promise<PushOutcome> {
   const res = await fetch(SYNC_ENDPOINT, {
@@ -141,7 +135,7 @@ async function pushState(initData: string, state: PlayerState): Promise<PushOutc
     body: JSON.stringify({ initData, state }),
   });
   if (res.status === 409) {
-    const body = (await res.json().catch(() => null)) as { state?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as { state?: unknown; player?: ServerPlayerPayload } | null;
     const conflict = body?.state;
     const conflictState =
       conflict &&
@@ -149,9 +143,12 @@ async function pushState(initData: string, state: PlayerState): Promise<PushOutc
       typeof (conflict as PlayerState).lastSaved === 'number'
         ? (conflict as PlayerState)
         : null;
-    return { ok: false, conflictState };
+    return { ok: false, conflictState, player: body?.player ?? null };
   }
   if (!res.ok) throw new Error(`POST /api/sync -> ${res.status}`);
+  // The server's merge result: its own $NEON/carTier/..., plus any Scrap or stat it had to clamp.
+  const body = (await res.json().catch(() => null)) as { player?: ServerPlayerPayload } | null;
+  applyPlayerPayload(body?.player, 'action');
   return { ok: true };
 }
 
@@ -253,7 +250,7 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
           return null;
         })()
       ])
-        .then(([remote, syndicate, supabaseSyndicateId]) => {
+        .then(([{ remote, player }, syndicate, supabaseSyndicateId]) => {
           if (cancelled) return;
           const isInitialPull = !hasPulledInitialStateRef.current;
           
@@ -279,6 +276,8 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
             if (shouldAdopt) {
               applyRemoteState(remote);
             }
+            // Server-owned fields always follow the server, whether or not the rest was adopted.
+            applyPlayerPayload(player, 'pull');
           } else if (isInitialPull) {
             // No save on file at all, on this session's very first pull — a genuinely new
             // account. This is the one moment a `?startapp=ref_X` launch can be safely linked:
@@ -333,6 +332,7 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
           // the gap since this device's last pull. Adopt it immediately rather than
           // silently dropping the write and waiting for the next scheduled pull to notice.
           if (outcome.conflictState) applyRemoteState(outcome.conflictState);
+          applyPlayerPayload(outcome.player, 'pull');
           setStatus((s) => ({
             ...s,
             lastPushAt: Date.now(),

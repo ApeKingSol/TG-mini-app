@@ -4,8 +4,22 @@
     {
       "name": "vite-dev",
       "runtimeExecutable": "/bin/zsh",
-      "runtimeArgs": ["-l", "-c", "npm run dev"],
+      "runtimeArgs": [
+        "-l",
+        "-c",
+        "npm run dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "vite-dev-3001",
+      "runtimeExecutable": "/bin/zsh",
+      "runtimeArgs": [
+        "-l",
+        "-c",
+        "PORT=3001 npm run dev"
+      ],
+      "port": 3001
     }
   ]
 }

@@ -58,10 +58,10 @@ export function DailyRewardScreen({ streak, lastClaim, onClose, onClaimed }: Dai
 
   const msUntilClaimable = lastClaim === null ? 0 : Math.max(0, lastClaim + 24 * 60 * 60 * 1000 - now);
 
-  const handleClaim = () => {
+  const handleClaim = async () => {
     if (!claimable || isClaiming) return;
     setIsClaiming(true);
-    const reward = claimDailyReward();
+    const reward = await claimDailyReward();
     setIsClaiming(false);
     if (!reward) return;
     const amount = reward.scrap ? `+${reward.scrap.toLocaleString()} Scrap` : `+${reward.neon} NEON`;

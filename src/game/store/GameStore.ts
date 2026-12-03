@@ -5,28 +5,26 @@ import {
   ECONOMY,
   UPGRADE_BLUEPRINTS,
   getPartBuyCost,
-  getDailyRewardForStreak,
-  isDailyRewardClaimable,
-  DAILY_REWARD_STREAK_RESET_HOURS,
   type DailyRewardTier,
   getBoostedScrapEarned,
-  NEON_TO_SCRAP_RATE,
-  getNeonSyphonReward,
-  isNeonSyphonClaimable,
-  QUESTS,
-  isQuestComplete,
   REFERRAL,
   getEffectiveMaxOfflineSeconds,
 } from '../config/economy';
 import { getPartTier, rollPartPerk, type PartPerk } from '../config/parts';
-import { CAR_TIERS, getCarTier, getUpgradeRequirement } from '../config/carTiers';
-import type { CarState, NeonTransaction, Part, PlayerState, Upgrade } from '../types';
+import { getCarTier } from '../config/carTiers';
+import type { CarState, Part, PlayerState, Upgrade } from '../types';
 import {
   trackWalletConnected,
   trackCarUpgraded,
   trackRacePlayed,
 } from '../../utils/analytics';
 import { notifyReferralMilestone } from '../mock/referralsApi';
+import {
+  ADMIN_TELEGRAM_ID,
+  SERVER_OWNED_KEYS,
+  type ServerPlayerPayload,
+} from '../config/syncFields';
+import { callEconomy, registerPlayerHandler } from '../api/serverApi';
 
 const LEGACY_STORAGE_KEY = 'cyber_garage_state_v2';
 
@@ -113,29 +111,17 @@ export function getHadLocalSaveAtLoad(): boolean {
  * remote pull silently never apply. */
 export let localLastSavedAtLoad = Date.now();
 
-// One-time admin $NEON grant. There's no backend here — saves live entirely in each player's
-// own browser/Telegram client — so the only way to credit a specific Telegram account is to
-// have that account's own client apply the grant to itself the next time it loads. Guarded by
-// checking neonHistory for the grant label already being present, so re-opening the app
-// doesn't re-grant it.
-export const ADMIN_TELEGRAM_ID = '8280101176';
-const ADMIN_GRANT_AMOUNT = 10000;
-const ADMIN_GRANT_LABEL = 'Admin Bonus';
+export { ADMIN_TELEGRAM_ID };
 
-/** True only for the single hardcoded admin Telegram id above — gates ProfileScreen.tsx's Admin
- * Panel and the adminGrantNeon/adminGrantScrap/adminNextCar/adminPrevCar actions below. Purely a
- * client-side convenience gate, same trust model as the one-time admin grants already applied in
- * applyOfflineProgress(): there's no backend account system here for a "real" permission check to
- * live in — every save is just this one player's own browser/Telegram-client storage, so an
- * ungated client has nothing cross-account to reach anyway. */
+/** True only for the admin account — shows ProfileScreen.tsx's Admin Panel. The grants it offers
+ * are checked again server-side (netlify/functions/economy.mts 'admin'), so this is display only. */
 export function isAdminAccount(): boolean {
   return getTelegramUserId() === ADMIN_TELEGRAM_ID;
 }
 
-/** One-time admin Scrap grant, same rationale as the $NEON one above but guarded by its own
- * `hasReceivedAdminScrapGrant` flag instead of a neonHistory label — Scrap has no equivalent
- * transaction log to dedupe against. */
-const ADMIN_SCRAP_GRANT_AMOUNT = 5_000_000;
+/** Highest server revision / correction this session has applied — see applyServerPlayer. */
+let lastAppliedRev = -1;
+let lastAppliedCorrectionRev = 0;
 
 /** Bump to wipe every existing save back to a fresh start on next load — see the `migrate`
  * option below for what "wipe" means for the admin account specifically.
@@ -153,7 +139,12 @@ const ADMIN_SCRAP_GRANT_AMOUNT = 5_000_000;
  * one. Existing Scrap/partsPurchased/scrapPerSecond progress doesn't translate cleanly onto the
  * corrected curve, same reasoning as v2. (dailyRewardStreak/lastDailyRewardClaim are also new
  * in this version, but those default safely via createInitialPlayerState() on their own and
- * aren't why this bumped.) */
+ * aren't why this bumped.)
+ *
+ * Since the server became the source of truth for $NEON, carTier, racesWon and the other
+ * SERVER_OWNED_KEYS (src/game/config/syncFields.ts), bumping this only resets this device's
+ * local copy: the next pull brings the server's values back, and /api/sync refuses to lower
+ * partsPurchased. A real progress wipe now has to be done on the server's `game-saves` store. */
 const SAVE_VERSION = 4;
 
 interface GameActions {
@@ -162,11 +153,12 @@ interface GameActions {
   addScrap: (amount: number) => void;
   /** Returns false without charging if the player can't afford it. */
   spendScrap: (amount: number) => boolean;
-  /** label is recorded to neonHistory for the Profile screen's History tab. */
-  addNeon: (amount: number, label?: string) => void;
-  /** Returns false without charging if the player can't afford it. label is recorded to
-   * neonHistory for the Profile screen's History tab. */
-  spendNeon: (amount: number, label?: string) => boolean;
+  /** Adopts a save payload returned by a server endpoint (see ServerPlayerPayload): every
+   * server-owned field ($NEON, carTier, racesWon, ...) is copied unless an older response
+   * arrives after a newer one; validated fields (Scrap, stats, purchases) are copied only when
+   * that very write had to clamp them, and only from action/push responses — a pull never
+   * overwrites Scrap this device earned since its last push. */
+  applyServerPlayer: (payload: ServerPlayerPayload | null | undefined, source: 'action' | 'pull') => void;
   /** Buys a new Lv.1 part into the first empty inventory slot, at the current exponential price. Returns false without charging if there's no empty slot or the player can't afford it. */
   buyPart: () => boolean;
   /** Moves (or swaps, if the target is occupied) a part between two inventory slots. */
@@ -181,21 +173,15 @@ interface GameActions {
   handleTap: () => { isCrit: boolean; amount: number };
   /** Returns false without charging if the player can't afford this upgrade's current cost. */
   buyUpgrade: (id: string) => boolean;
-  /** Once installedUpgrades reaches getUpgradeRequirement(carTier), resets installedUpgrades/partsPurchased and advances to the next car tier. No-op otherwise. */
-  tradeInCar: () => void;
-  /** Admin-only (see isAdminAccount) — grants `amount` $NEON directly, for testing/support.
-   * A silent no-op for every other account, and for a non-finite or non-positive amount. */
-  adminGrantNeon: (amount: number) => void;
-  /** Admin-only (see isAdminAccount) — grants `amount` Scrap directly, same guard as
-   * adminGrantNeon. */
-  adminGrantScrap: (amount: number) => void;
-  /** Admin-only (see isAdminAccount) — jumps straight to the next/previous car tier's art/name,
-   * bypassing installedUpgrades/cost entirely (doesn't touch scrapPerSecond, partsPurchased, or
-   * installedUpgrades, so it can't be used to cheese the real economy). Replaces the old
-   * always-visible debug Prev/Next buttons in GarageScreen — now only reachable from
-   * ProfileScreen.tsx's Admin Panel, gated by the same isAdminAccount() check. */
-  adminNextCar: () => void;
-  adminPrevCar: () => void;
+  /** Asks the server to trade the car in (economy.mts 'trade-in'): it checks the installs and
+   * applies the new tier. Resolves false if the server refused. */
+  tradeInCar: () => Promise<boolean>;
+  /** Admin-only grants, checked server-side (economy.mts 'admin'). */
+  adminGrantNeon: (amount: number) => Promise<void>;
+  adminGrantScrap: (amount: number) => Promise<void>;
+  /** Admin-only: jumps to the next/previous car tier's art/name without touching the economy. */
+  adminNextCar: () => Promise<void>;
+  adminPrevCar: () => Promise<void>;
   /** Fast-forwards Scrap/Energy for time elapsed since lastSaved, run once after the persisted save is rehydrated. */
   applyOfflineProgress: () => void;
   dismissOfflineEarnings: () => void;
@@ -204,41 +190,32 @@ interface GameActions {
    * rehydration — the remote snapshot's own `lastSaved` may be stale by however long it's
    * been since that other device last pushed it. */
   hydrateFromRemote: (remoteState: PlayerState) => void;
-  /** Claims today's Daily Reward if one is available (see isDailyRewardClaimable), crediting
-   * Scrap or $NEON per getDailyRewardForStreak and advancing/resetting the streak. Returns the
-   * tier that was actually granted so the UI can show what the player just got, or null if
-   * nothing was claimable (called again before the window opens). */
-  claimDailyReward: () => DailyRewardTier | null;
-  /** Converts $NEON into Scrap at NEON_TO_SCRAP_RATE. Returns false without charging if the
-   * player can't afford `neonAmount`. */
-  exchangeNeonForScrap: (neonAmount: number) => boolean;
-  /** Claims Neon Syphon's free $NEON trickle if the 24h cooldown has elapsed (see
-   * isNeonSyphonClaimable), crediting getNeonSyphonReward(carTier) and resetting the cooldown.
-   * Returns the amount granted so the UI can show it, or null if the cooldown hasn't elapsed. */
-  claimNeonSyphon: () => number | null;
+  /** Claims today's Daily Reward on the server (economy.mts 'daily-reward'), which checks the
+   * 24h window and streak. Resolves to the tier granted, or null if the server refused. */
+  claimDailyReward: () => Promise<DailyRewardTier | null>;
+  /** Converts $NEON into Scrap on the server (economy.mts 'exchange'). Resolves false if the
+   * server refused (not enough $NEON). */
+  exchangeNeonForScrap: (neonAmount: number) => Promise<boolean>;
+  /** Claims Neon Syphon on the server (economy.mts 'neon-syphon'). Resolves to the $NEON
+   * granted, or null if it's still on cooldown. */
+  claimNeonSyphon: () => Promise<number | null>;
+  /** Runs one Auto-Drag race against the AI Racer on the server (economy.mts 'race-bot'): bet,
+   * roll and payout all happen there. Resolves null if the bet was refused. */
+  raceBot: (bet: number) => Promise<{ won: boolean; payout: number; player: ServerPlayerPayload | null } | null>;
   /** Mirrors the connected TON wallet's address (from ProfileScreen.tsx's useTonAddress), or
    * clears it back to null on disconnect. Fires trackWalletConnected on every non-null address
    * change (including switching wallets) — never on disconnect or on re-runs with the same
    * address, so this can safely be called from a plain effect without its own debouncing. */
   setWalletAddress: (address: string | null) => void;
-  /** Records one Auto-Drag race's outcome: increments racesWon on a win (driving the "Win 10
-   * Races" Airdrop quest), and reports trackRacePlayed either way. Call this once per resolved
-   * race, from wherever a race's winner is decided (see RaceScreen.tsx). */
+  /** Reports one race's outcome to analytics. The win itself (and racesWon) is recorded by the
+   * server that decided the race (matchmaking.mts). */
   recordRaceResult: (result: 'win' | 'loss') => void;
-  /** Claims one Airdrop quest's one-time reward. Returns false without crediting anything
-   * if the quest id is unknown, its milestone isn't actually met yet (see isQuestComplete), or
-   * it's already in claimedQuests. */
-  claimQuest: (questId: string) => boolean;
-  /** Credits `amount` $NEON (the server's own role-tiered getNightSiegeReward result — see
-   * night-siege.mts's handleClaim) and records `bossId` into lastClaimedBossId. Call this only
-   * *after* netlify/functions/night-siege.mts's 'claim' action has already confirmed the boss
-   * is dead and this account hasn't claimed it yet — this action itself trusts its caller
-   * completely (same client-trusted-economy model as claimNeonSyphon/claimQuest), it does not
-   * re-verify anything server-side on its own. */
-  creditBossKillReward: (bossId: string, amount: number) => void;
+  /** Claims one Airdrop quest on the server (economy.mts 'claim-quest'), which checks the
+   * milestone against its own copy of the save. Resolves false if the server refused. */
+  claimQuest: (questId: string) => Promise<boolean>;
   /** Records `timestamp` into lastBossAttackTime, driving the local 8h cooldown countdown.
    * Call this only *after* netlify/functions/night-siege.mts's 'submit-damage' action has
-   * already accepted the attack — same fast-local-mirror pattern as creditBossKillReward, the
+   * already accepted the attack — a fast local mirror: the
    * server's own cooldown record is what actually enforces the gate. */
   recordBossAttack: (timestamp: number) => void;
   /** Mirrors this account's current Syndicate id (or null once solo again) — call from
@@ -253,14 +230,10 @@ interface GameActions {
    * actually invited by someone, which only the backend's referral-links record knows. Both
    * amounts are 0 for an organic, unreferred Tier-5 crossing, in which case this is a safe no-op. */
   creditReferralMilestoneReward: (neonCredited: number, scrapCredited: number) => void;
-  /** Moves exactly `neonClaimed`/`scrapClaimed` from the Referral System's unclaimed pools into
-   * the real neon/scrap balances and zeroes both pools — call only with the amounts
-   * netlify/functions/referrals.mts's claim-rewards action reports as *actually* claimed, never
-   * with whatever unclaimedNeon/unclaimedScrap happened to be showing on screen right before
-   * the request: those can differ if a fresh milestone credit landed in the gap between this
-   * account's last poll and the claim itself, and the server's reported amount is what's
-   * actually authoritative. */
-  claimReferralRewards: (neonClaimed: number, scrapClaimed: number) => void;
+  /** Adds the Scrap that netlify/functions/referrals.mts's claim-rewards action reports as
+   * claimed (the server already added it to its copy). $NEON and the zeroed pools arrive with
+   * that response's player payload. */
+  claimReferralRewards: (scrapClaimed: number) => void;
   /** Force-refreshes just the Referral System's Vault numbers from
    * netlify/functions/referrals.mts's get-referrals-data action — used by ReferralsScreen.tsx
    * on mount so the REF tab doesn't have to wait for useCloudSync's next scheduled ~2s poll to
@@ -273,7 +246,6 @@ interface GameActions {
     totalReferralsCount: number;
   }) => void;
   completeTutorial: () => void;
-  verifyChannelSubscription: () => void;
 }
 
 type GameStore = PlayerState & GameActions;
@@ -396,18 +368,6 @@ function reconcileUpgrades(upgrades: Upgrade[]): Upgrade[] {
   return [...kept, ...added];
 }
 
-/** Prepends a new $NEON transaction record and caps the log at NEON_HISTORY_MAX_ENTRIES, so
- * the Profile screen's History tab always has something to read without the save growing
- * unbounded. */
-function withNeonTransaction(
-  history: NeonTransaction[],
-  label: string,
-  amount: number,
-): NeonTransaction[] {
-  const entry: NeonTransaction = { id: crypto.randomUUID(), label, amount, timestamp: Date.now() };
-  return [entry, ...history].slice(0, ECONOMY.NEON_HISTORY_MAX_ENTRIES);
-}
-
 /** Applies however many whole ENERGY_REGEN_INTERVAL_SECONDS chunks have elapsed since the
  * last regen tick, advancing the regen clock by exactly that much (not to `now`) so the
  * countdown stays phase-aligned instead of drifting. Left untouched while already at
@@ -465,19 +425,27 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      addNeon: (amount, label = 'Neon Earned') =>
-        set((state) => ({
-          neon: state.neon + amount,
-          neonHistory: withNeonTransaction(state.neonHistory, label, amount),
-        })),
-
-      spendNeon: (amount, label = 'Neon Spent') => {
-        if (get().neon < amount) return false;
-        set((state) => ({
-          neon: state.neon - amount,
-          neonHistory: withNeonTransaction(state.neonHistory, label, -amount),
-        }));
-        return true;
+      applyServerPlayer: (payload, source) => {
+        if (!payload || typeof payload.rev !== 'number' || !payload.state) return;
+        const remote = payload.state as unknown as Record<string, unknown>;
+        const updates: Record<string, unknown> = {};
+        if (payload.rev >= lastAppliedRev) {
+          lastAppliedRev = payload.rev;
+          for (const key of SERVER_OWNED_KEYS) {
+            if (key in remote) updates[key] = remote[key];
+          }
+        }
+        if (
+          source === 'action' &&
+          payload.correctedRev === payload.rev &&
+          payload.correctedRev > lastAppliedCorrectionRev
+        ) {
+          lastAppliedCorrectionRev = payload.correctedRev;
+          for (const key of payload.corrected) {
+            if (key in remote) updates[key] = remote[key];
+          }
+        }
+        if (Object.keys(updates).length > 0) set(updates as Partial<PlayerState>);
       },
 
       buyPart: () => {
@@ -664,18 +632,23 @@ export const useGameStore = create<GameStore>()(
         return true;
       },
 
-      tradeInCar: () => {
-        const { installedUpgrades, carTier } = get();
-        if (installedUpgrades.length < getUpgradeRequirement(carTier)) return;
-
-        const newTier = carTier + 1;
-        set((state) => ({
-          installedUpgrades: [],
-          partsPurchased: 0,
-          carTier: newTier,
-          car: { ...state.car, name: getCarTier(newTier).name },
-          scrapPerSecond: state.scrapPerSecond * (1 + ECONOMY.TRADE_IN_SCRAP_PER_SECOND_GROWTH),
-        }));
+      tradeInCar: async () => {
+        let newTier: number;
+        try {
+          const { result, player } = await callEconomy<{ newTier: number }>('trade-in', getSyncableState(get()));
+          newTier = result.newTier;
+          // The trade-in also resets these validated fields server-side.
+          if (player?.state) {
+            set({
+              installedUpgrades: player.state.installedUpgrades,
+              partsPurchased: player.state.partsPurchased,
+              scrapPerSecond: player.state.scrapPerSecond,
+            });
+          }
+        } catch (err) {
+          console.warn('[GameStore] trade-in refused:', err);
+          return false;
+        }
         trackCarUpgraded(newTier);
         if (newTier === REFERRAL.MILESTONE_CAR_TIER) {
           // Silently in the background — but no optimistic local credit here: whether this
@@ -687,35 +660,32 @@ export const useGameStore = create<GameStore>()(
             .then((result) => get().creditReferralMilestoneReward(result.neonCredited, result.scrapCredited))
             .catch(() => {});
         }
+        return true;
       },
 
-      adminGrantNeon: (amount) => {
-        if (!isAdminAccount() || !Number.isFinite(amount) || amount <= 0) return;
-        set((state) => ({
-          neon: state.neon + amount,
-          neonHistory: withNeonTransaction(state.neonHistory, 'Admin Grant', amount),
-        }));
+      adminGrantNeon: async (amount) => {
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        await callEconomy('admin', getSyncableState(get()), { op: 'grant-neon', amount }).catch((err) =>
+          console.warn('[GameStore] admin grant refused:', err),
+        );
       },
 
-      adminGrantScrap: (amount) => {
-        if (!isAdminAccount() || !Number.isFinite(amount) || amount <= 0) return;
-        set((state) => ({ scrap: state.scrap + amount }));
+      adminGrantScrap: async (amount) => {
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        try {
+          await callEconomy('admin', getSyncableState(get()), { op: 'grant-scrap', amount });
+          set((state) => ({ scrap: state.scrap + amount }));
+        } catch (err) {
+          console.warn('[GameStore] admin grant refused:', err);
+        }
       },
 
-      adminNextCar: () => {
-        if (!isAdminAccount()) return;
-        set((state) => {
-          const nextTier = Math.min(state.carTier + 1, CAR_TIERS.length);
-          return { carTier: nextTier, car: { ...state.car, name: getCarTier(nextTier).name } };
-        });
+      adminNextCar: async () => {
+        await callEconomy('admin', getSyncableState(get()), { op: 'next-car' }).catch(() => {});
       },
 
-      adminPrevCar: () => {
-        if (!isAdminAccount()) return;
-        set((state) => {
-          const prevTier = Math.max(state.carTier - 1, 1);
-          return { carTier: prevTier, car: { ...state.car, name: getCarTier(prevTier).name } };
-        });
+      adminPrevCar: async () => {
+        await callEconomy('admin', getSyncableState(get()), { op: 'prev-car' }).catch(() => {});
       },
 
       applyOfflineProgress: () => {
@@ -728,23 +698,11 @@ export const useGameStore = create<GameStore>()(
         set((state) => {
           const correctName = getCarTier(state.carTier).name;
           const regen = applyEnergyRegen(state.energy, state.maxEnergy, state.lastEnergyRegenAt, now);
-          const isAdmin = getTelegramUserId() === ADMIN_TELEGRAM_ID;
-          const isDueAdminGrant =
-            isAdmin && !state.neonHistory.some((entry) => entry.label === ADMIN_GRANT_LABEL);
-          const isDueAdminScrapGrant = isAdmin && !state.hasReceivedAdminScrapGrant;
           return {
             ...(correctName !== state.car.name && { car: { ...state.car, name: correctName } }),
             energy: regen.energy,
             lastEnergyRegenAt: regen.lastEnergyRegenAt,
             upgrades: reconcileUpgrades(state.upgrades),
-            ...(isDueAdminGrant && {
-              neon: state.neon + ADMIN_GRANT_AMOUNT,
-              neonHistory: withNeonTransaction(state.neonHistory, ADMIN_GRANT_LABEL, ADMIN_GRANT_AMOUNT),
-            }),
-            ...(isDueAdminScrapGrant && {
-              scrap: state.scrap + ADMIN_SCRAP_GRANT_AMOUNT,
-              hasReceivedAdminScrapGrant: true,
-            }),
           };
         });
 
@@ -791,52 +749,55 @@ export const useGameStore = create<GameStore>()(
         get().applyOfflineProgress();
       },
 
-      claimDailyReward: () => {
-        const { lastDailyRewardClaim, dailyRewardStreak } = get();
-        const now = Date.now();
-        if (!isDailyRewardClaimable(lastDailyRewardClaim, now)) return null;
-
-        const streakBroken =
-          lastDailyRewardClaim !== null &&
-          now - lastDailyRewardClaim > DAILY_REWARD_STREAK_RESET_HOURS * 60 * 60 * 1000;
-        const newStreak = lastDailyRewardClaim === null || streakBroken ? 1 : dailyRewardStreak + 1;
-        const reward = getDailyRewardForStreak(newStreak);
-        const label = `Daily Reward — Day ${reward.day}`;
-
-        set((state) => ({
-          dailyRewardStreak: newStreak,
-          lastDailyRewardClaim: now,
-          ...(reward.scrap ? { scrap: state.scrap + reward.scrap } : {}),
-          ...(reward.neon
-            ? {
-                neon: state.neon + reward.neon,
-                neonHistory: withNeonTransaction(state.neonHistory, label, reward.neon),
-              }
-            : {}),
-        }));
-
-        return reward;
+      claimDailyReward: async () => {
+        try {
+          const { result } = await callEconomy<{ reward: DailyRewardTier }>('daily-reward', getSyncableState(get()));
+          // The server added any Scrap to its copy; Scrap is counted on the client, so add it here.
+          if (result.reward.scrap) set((state) => ({ scrap: state.scrap + result.reward.scrap! }));
+          return result.reward;
+        } catch (err) {
+          console.warn('[GameStore] daily reward refused:', err);
+          return null;
+        }
       },
 
-      exchangeNeonForScrap: (neonAmount) => {
-        if (!Number.isFinite(neonAmount) || neonAmount <= 0) return false;
-        if (!get().spendNeon(neonAmount, `Exchange — ${neonAmount} NEON → Scrap`)) return false;
-        set((state) => ({ scrap: state.scrap + neonAmount * NEON_TO_SCRAP_RATE }));
-        return true;
+      exchangeNeonForScrap: async (neonAmount) => {
+        if (!Number.isInteger(neonAmount) || neonAmount <= 0) return false;
+        try {
+          const { result } = await callEconomy<{ scrap: number }>('exchange', getSyncableState(get()), { neonAmount });
+          set((state) => ({ scrap: state.scrap + result.scrap }));
+          return true;
+        } catch (err) {
+          console.warn('[GameStore] exchange refused:', err);
+          return false;
+        }
       },
 
-      claimNeonSyphon: () => {
-        const { lastNeonSyphonTime, carTier } = get();
-        const now = Date.now();
-        if (!isNeonSyphonClaimable(lastNeonSyphonTime, now)) return null;
+      claimNeonSyphon: async () => {
+        try {
+          const { result } = await callEconomy<{ amount: number }>('neon-syphon', getSyncableState(get()));
+          return result.amount;
+        } catch (err) {
+          console.warn('[GameStore] neon syphon refused:', err);
+          return null;
+        }
+      },
 
-        const amount = getNeonSyphonReward(carTier);
-        set((state) => ({
-          lastNeonSyphonTime: now,
-          neon: state.neon + amount,
-          neonHistory: withNeonTransaction(state.neonHistory, 'Neon Syphon — Passive Extraction', amount),
-        }));
-        return amount;
+      raceBot: async (bet) => {
+        try {
+          // The returned save is applied by the race screen once the animation ends, so the
+          // header balance doesn't give the result away early.
+          const { result, player } = await callEconomy<{ won: boolean; payout: number }>(
+            'race-bot',
+            getSyncableState(get()),
+            { bet },
+            { deferApply: true },
+          );
+          return { ...result, player: player ?? null };
+        } catch (err) {
+          console.warn('[GameStore] bot race refused:', err);
+          return null;
+        }
       },
 
       setWalletAddress: (address) => {
@@ -846,61 +807,18 @@ export const useGameStore = create<GameStore>()(
       },
 
       recordRaceResult: (result) => {
-        if (result === 'win') {
-          set((state) => ({ racesWon: state.racesWon + 1 }));
-        }
         trackRacePlayed(result);
       },
 
-      claimQuest: (questId) => {
-        const { claimedQuests, walletAddress, carTier, racesWon, syndicateId, validReferralsCount, hasJoinedChannel } = get();
-        if (claimedQuests.includes(questId)) return false;
-
-        const quest = QUESTS.find((q) => q.id === questId);
-        if (!quest) return false;
-        if (
-          !isQuestComplete(questId, {
-            walletAddress,
-            carTier,
-            racesWon,
-            syndicateId,
-            validReferralsCount,
-            hasJoinedChannel,
-          })
-        ) {
+      claimQuest: async (questId) => {
+        try {
+          const { result } = await callEconomy<{ scrapReward: number }>('claim-quest', getSyncableState(get()), { questId });
+          if (result.scrapReward > 0) set((state) => ({ scrap: state.scrap + result.scrapReward }));
+          return true;
+        } catch (err) {
+          console.warn('[GameStore] quest claim refused:', err);
           return false;
         }
-
-        const neonReward = quest.neonReward ?? 0;
-        const scrapReward = quest.scrapReward ?? 0;
-
-        set((state) => ({
-          claimedQuests: [...state.claimedQuests, questId],
-          scrap: state.scrap + scrapReward,
-          neon: state.neon + neonReward,
-          ...(neonReward > 0
-            ? {
-                neonHistory: withNeonTransaction(
-                  state.neonHistory,
-                  `Airdrop Quest — ${quest.title}`,
-                  neonReward,
-                ),
-              }
-            : {}),
-        }));
-        return true;
-      },
-
-      creditBossKillReward: (bossId, amount) => {
-        set((state) => ({
-          lastClaimedBossId: bossId,
-          neon: state.neon + amount,
-          neonHistory: withNeonTransaction(
-            state.neonHistory,
-            'Night Siege — Boss Kill Reward',
-            amount,
-          ),
-        }));
       },
 
       recordBossAttack: (timestamp) => set({ lastBossAttackTime: timestamp }),
@@ -915,17 +833,9 @@ export const useGameStore = create<GameStore>()(
         }));
       },
 
-      claimReferralRewards: (neonClaimed, scrapClaimed) => {
-        if (neonClaimed <= 0 && scrapClaimed <= 0) return;
-        set((state) => ({
-          neon: state.neon + neonClaimed,
-          scrap: state.scrap + scrapClaimed,
-          unclaimedNeon: 0,
-          unclaimedScrap: 0,
-          ...(neonClaimed > 0 && {
-            neonHistory: withNeonTransaction(state.neonHistory, 'Referral Rewards Claimed', neonClaimed),
-          }),
-        }));
+      claimReferralRewards: (scrapClaimed) => {
+        if (scrapClaimed <= 0) return;
+        set((state) => ({ scrap: state.scrap + scrapClaimed }));
       },
 
       refreshReferralsData: (data) =>
@@ -937,7 +847,6 @@ export const useGameStore = create<GameStore>()(
         }),
         
       completeTutorial: () => set({ hasCompletedTutorial: true }),
-      verifyChannelSubscription: () => set({ hasJoinedChannel: true }),
     }),
     {
       name: 'dynamic-storage',
@@ -957,19 +866,14 @@ export const useGameStore = create<GameStore>()(
       // SAVE_VERSION whenever an economy rebalance is big enough that letting existing saves
       // keep their old-economy progress would be unfair to everyone who starts after it (this
       // one exists because a purchasable Energy Overclock upgrade let a real player reach
-      // Tier 7/10 in under 12 hours; see economy.ts). The admin account is the one exception —
-      // it keeps its $NEON balance/history (so the one-time admin grant below doesn't re-fire)
-      // but loses car/scrap progress same as everyone else. A fresh `lastSaved: Date.now()`
+      // Tier 7/10 in under 12 hours; see economy.ts). Server-owned fields ($NEON, carTier, ...)
+      // come back from the server on the next pull — see SAVE_VERSION. A fresh `lastSaved: Date.now()`
       // here is also what stops the cross-device sync backend from pulling a stale pre-wipe
       // cloud save back down over this: useCloudSync only ever adopts a remote save that's
       // *newer* than local, and nothing pre-wipe can be newer than "now".
-      migrate: (persistedState) => {
+      migrate: () => {
         const fresh = createInitialPlayerState();
         fresh.lastSaved = Date.now();
-        const old = persistedState as Partial<PlayerState> | undefined;
-        if (old && getTelegramUserId() === ADMIN_TELEGRAM_ID) {
-          return { ...fresh, neon: old.neon ?? fresh.neon, neonHistory: old.neonHistory ?? fresh.neonHistory };
-        }
         return fresh;
       },
       onRehydrateStorage: () => (state) => {
@@ -1002,3 +906,6 @@ export function getSyncableState(state: GameStore): PlayerState {
     state;
   return { ...persisted, offlineEarnings: null, lastOfflineCapacityRatio: 0 };
 }
+
+// Every server response carrying a `player` payload (see src/game/api/serverApi.ts) lands here.
+registerPlayerHandler((payload, source) => useGameStore.getState().applyServerPlayer(payload, source));

@@ -1,3 +1,5 @@
+import { applyPlayerPayload } from '../api/serverApi';
+import type { ServerPlayerPayload } from '../config/syncFields';
 import { WebApp, isRunningInTelegram } from '../../lib/telegram';
 import { supabase } from '../../lib/supabase';
 import { getTelegramUserId, useGameStore, getSyncableState } from '../store/GameStore';
@@ -143,9 +145,10 @@ async function forceSyncGameState(newSyndicateId: string | null): Promise<void> 
     cache: 'no-store',
   });
   
+  const body = (await response.json().catch(() => ({}))) as { player?: ServerPlayerPayload };
+  applyPlayerPayload(body.player);
   if (!response.ok) {
-    const errBody = await response.json().catch(() => ({}));
-    throw new Error(`Failed to synchronize player save state: ${response.status} ${JSON.stringify(errBody)}`);
+    throw new Error(`Failed to synchronize player save state: ${response.status} ${JSON.stringify(body)}`);
   }
 }
 
@@ -160,7 +163,9 @@ export async function createSyndicate(name: string, tag: string): Promise<Syndic
     body: JSON.stringify({ initData: WebApp.initData, action: 'create', name, tag }),
     cache: 'no-store',
   });
-  const syndicate = await parseJsonOrThrow<Syndicate>(response);
+  // The server charges the charter fee and returns the updated save alongside the Syndicate.
+  const { player, ...syndicate } = await parseJsonOrThrow<Syndicate & { player?: ServerPlayerPayload }>(response);
+  applyPlayerPayload(player);
   await forceSyncGameState(syndicate.id);
   return syndicate;
 }

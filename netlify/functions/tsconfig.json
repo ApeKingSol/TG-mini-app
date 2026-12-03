@@ -16,6 +16,7 @@
     "**/*.mts",
     "**/*.ts",
     "../../src/game/config/carTiers.ts",
-    "../../src/game/config/economy.ts"
+    "../../src/game/config/economy.ts",
+    "../../src/game/config/syncFields.ts"
   ]
 }

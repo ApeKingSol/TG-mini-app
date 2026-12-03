@@ -1,7 +1,6 @@
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData, type VerifiedTelegramUser } from './_shared/verifyInitData';
 import {
-  ECONOMY,
   NIGHT_SIEGE,
   isBossAttackAvailable,
   getMaxNightSiegeSessionDamage,
@@ -9,6 +8,7 @@ import {
   type SyndicateRole,
 } from '../../src/game/config/economy';
 import { CAR_TIERS } from '../../src/game/config/carTiers';
+import { applyNeon, readSave, toPlayerPayload, updateSave } from './_shared/saves';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const MAX_WRITE_RETRIES = 5;
@@ -343,7 +343,13 @@ async function handleSubmitDamage(
     return jsonResponse({ error: 'You are not a member of this Syndicate.' }, 403);
   }
 
-  const carTier = Math.min(Math.floor(rawCarTier), CAR_TIERS.length);
+  // The damage ceiling uses the server's own record of the car tier, never a higher reported one.
+  const savedTier = (await readSave(user.id))?.carTier;
+  const carTier = Math.min(
+    Math.floor(rawCarTier),
+    typeof savedTier === 'number' ? savedTier : 1,
+    CAR_TIERS.length,
+  );
   const damage = Math.min(Math.floor(rawDamage), getMaxNightSiegeSessionDamage(carTier));
   const now = Date.now();
 
@@ -428,42 +434,16 @@ async function handleSubmitDamage(
   return jsonResponse({ error: 'Could not submit damage — please try again.' }, 409);
 }
 
-/** Best-effort: mirrors the reward directly into this account's cross-device save (Blobs
- * `game-saves`, the same store useCloudSync.ts's backend reads/writes), so a *different* device
- * belonging to the same player picks it up on its own next pull. The device that actually calls
- * claim also credits itself locally right away (see NightSiege.tsx's handleClaim) — that's what
- * makes this write merely a redundant, eventually-consistent mirror rather than this account's
- * only source of the reward; if it doesn't land (no save on file yet, or a lost CAS race against
- * this player's own in-flight sync push), the next natural pull/push cycle reconciles it, same
- * reasoning as telegram-webhook.mts's handleSuccessfulPayment. */
-async function creditNeonReward(userId: string, bossId: string, amount: number): Promise<void> {
-  const saves = getStore({ name: 'game-saves', consistency: 'strong' });
-  const existing = await saves.getWithMetadata(userId, { type: 'json' });
-  if (!existing) return; // no save on file — nothing safe to merge a reward into
-
-  const record = existing.data as {
-    neon?: number;
-    neonHistory?: unknown[];
-    lastClaimedBossId?: string | null;
-    [key: string]: unknown;
-  };
-  const now = Date.now();
-  const updated = {
-    ...record,
-    neon: (record.neon ?? 0) + amount,
-    neonHistory: [
-      {
-        id: (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)),
-        label: 'Night Siege — Boss Kill Reward',
-        amount,
-        timestamp: now,
-      },
-      ...(Array.isArray(record.neonHistory) ? record.neonHistory : []),
-    ].slice(0, ECONOMY.NEON_HISTORY_MAX_ENTRIES),
-    lastClaimedBossId: bossId,
-    lastSaved: now,
-  };
-  await saves.setJSON(userId, updated, { onlyIfMatch: existing.etag });
+/** Credits the boss-kill reward into this account's save — the only place it's credited; the
+ * client just adopts the save returned with the claim response. */
+async function creditNeonReward(userId: string, bossId: string, amount: number) {
+  const outcome = await updateSave(userId, (record, now) => {
+    if (!record) return { error: 'no save on file', status: 404 };
+    applyNeon(record, amount, 'Night Siege — Boss Kill Reward', now);
+    record.lastClaimedBossId = bossId;
+    return { record, result: null };
+  });
+  return outcome.ok ? outcome.record : null;
 }
 
 /** Claims this account's tiered $NEON reward (see getNightSiegeReward) for the Convoy's current
@@ -514,8 +494,13 @@ async function handleClaim(
 
   const role = await getSyndicateRole(user.id, syndicateId, syndicates);
   const rewardNeon = getNightSiegeReward(role);
-  await creditNeonReward(user.id, claimedBossId, rewardNeon);
-  return jsonResponse({ claimed: true, bossId: claimedBossId, rewardNeon });
+  const save = await creditNeonReward(user.id, claimedBossId, rewardNeon);
+  return jsonResponse({
+    claimed: true,
+    bossId: claimedBossId,
+    rewardNeon,
+    player: save ? toPlayerPayload(save) : null,
+  });
 }
 
 async function handlePost(

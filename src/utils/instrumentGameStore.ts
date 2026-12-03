@@ -49,43 +49,30 @@ export function instrumentGameStore(): void {
     track('part_installed', { success });
   };
 
-  patch.claimDailyReward = () => {
-    const tier = original.claimDailyReward();
+  patch.claimDailyReward = async () => {
+    const tier = await original.claimDailyReward();
     if (tier) track('daily_reward_claimed', { day: tier.day, scrap: tier.scrap ?? 0, neon: tier.neon ?? 0 });
     return tier;
   };
 
-  patch.exchangeNeonForScrap = (neonAmount) => {
+  patch.exchangeNeonForScrap = async (neonAmount) => {
     const scrapBefore = useGameStore.getState().scrap;
-    const ok = original.exchangeNeonForScrap(neonAmount);
+    const ok = await original.exchangeNeonForScrap(neonAmount);
     if (ok) {
       track('neon_exchanged', { neon: neonAmount, scrap: Math.round(useGameStore.getState().scrap - scrapBefore) });
     }
     return ok;
   };
 
-  patch.claimNeonSyphon = () => {
-    const granted = original.claimNeonSyphon();
+  patch.claimNeonSyphon = async () => {
+    const granted = await original.claimNeonSyphon();
     if (granted !== null) track('syphon_claimed', { neon: granted });
     return granted;
   };
 
-  patch.claimQuest = (questId) => {
-    const ok = original.claimQuest(questId);
+  patch.claimQuest = async (questId) => {
+    const ok = await original.claimQuest(questId);
     if (ok) track('quest_claimed', { quest_id: questId });
-    return ok;
-  };
-
-  // Every NEON movement, labelled by where it came from / went — the label is the same one the
-  // game shows in the player's NEON history (e.g. "Auto-Drag — Bet (bot)").
-  patch.addNeon = (amount, label) => {
-    original.addNeon(amount, label);
-    if (amount > 0) track('neon_earned', { amount, source: label ?? 'unlabelled' });
-  };
-
-  patch.spendNeon = (amount, label) => {
-    const ok = original.spendNeon(amount, label);
-    if (ok && amount > 0) track('neon_spent', { amount, sink: label ?? 'unlabelled' });
     return ok;
   };
 
@@ -101,6 +88,23 @@ export function instrumentGameStore(): void {
   };
 
   useGameStore.setState(patch);
+
+  // Every NEON movement, labelled by where it came from / went. $NEON only changes on the server
+  // now, so movements are read off new neonHistory entries as server responses land (the label is
+  // the same one the game shows in the player's NEON history, e.g. "Auto-Drag — Bet (bot)").
+  // Entries older than this session are the existing history arriving with the first pull.
+  const sessionStart = Date.now() - 5_000;
+  const seenNeonEntries = new Set(useGameStore.getState().neonHistory.map((entry) => entry.id));
+  useGameStore.subscribe((state, previous) => {
+    if (state.neonHistory === previous.neonHistory) return;
+    for (const entry of state.neonHistory) {
+      if (seenNeonEntries.has(entry.id)) continue;
+      seenNeonEntries.add(entry.id);
+      if (entry.timestamp < sessionStart || entry.amount === 0) continue;
+      if (entry.amount > 0) track('neon_earned', { amount: entry.amount, source: entry.label });
+      else track('neon_spent', { amount: -entry.amount, sink: entry.label });
+    }
+  });
 
   // Keep the player's progress on every event and on their profile.
   let lastTier = useGameStore.getState().carTier;

@@ -118,7 +118,6 @@ export function NightSiege({ syndicateId, myRole, onDamageLogUpdate }: NightSieg
   const lastBossAttackTime = useGameStore((state) => state.lastBossAttackTime);
   const recordBossAttack = useGameStore((state) => state.recordBossAttack);
   const lastClaimedBossId = useGameStore((state) => state.lastClaimedBossId);
-  const creditBossKillReward = useGameStore((state) => state.creditBossKillReward);
 
   const [boss, setBoss] = useState<ConvoyStatus | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
@@ -313,8 +312,7 @@ export function NightSiege({ syndicateId, myRole, onDamageLogUpdate }: NightSieg
     setClaimError(null);
     setIsClaiming(true);
     try {
-      const result = await claimBossReward(syndicateId);
-      creditBossKillReward(result.bossId, result.rewardNeon);
+      await claimBossReward(syndicateId);
       track('siege_reward_claimed');
       setBoss((prev) => (prev ? { ...prev, alreadyClaimed: true } : prev));
     } catch (err) {

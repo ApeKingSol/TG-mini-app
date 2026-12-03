@@ -1,4 +1,5 @@
 import { WebApp, isRunningInTelegram } from '../../lib/telegram';
+import { postWithPlayer } from '../api/serverApi';
 
 /**
  * Night Siege API surface — backed by netlify/functions/night-siege.mts (Netlify Blobs, keyed
@@ -135,15 +136,9 @@ export function submitDamage(
 
 /** Claims the flat tiered $NEON reward (see getNightSiegeReward in economy.ts) for the Convoy's
  * current kill. Only succeeds once (server-enforced, per bossId, per account — see
- * handleClaim in night-siege.mts) and only once the shared HP has actually reached 0; the
- * caller (NightSiege.tsx) is responsible for crediting the reward into local state via
- * GameStore's creditBossKillReward once this resolves. */
+ * handleClaim in night-siege.mts) and only once the shared HP has actually reached 0. The server
+ * credits the reward; the save it returns is applied by postWithPlayer. */
 export function claimBossReward(syndicateId: string): Promise<ClaimResult> {
   if (!isRunningInTelegram()) return requireTelegram();
-  return fetch(NIGHT_SIEGE_ENDPOINT, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ initData: WebApp.initData, action: 'claim', syndicateId }),
-    cache: 'no-store',
-  }).then((response) => parseJsonOrThrow<ClaimResult>(response));
+  return postWithPlayer<ClaimResult>(NIGHT_SIEGE_ENDPOINT, { action: 'claim', syndicateId });
 }

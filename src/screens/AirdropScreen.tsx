@@ -1,3 +1,4 @@
+import { applyPlayerPayload } from '../game/api/serverApi';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, BadgeCheck, Check, ExternalLink, Lock, Rocket } from 'lucide-react';
@@ -115,7 +116,9 @@ export function AirdropScreen({ onBack }: AirdropScreenProps) {
             isComplete={isQuestComplete(quest.id, progress)}
             isClaimed={claimedQuests.includes(quest.id)}
             progressValue={getQuestProgressValue(quest.id, progress)}
-            onClaim={() => claimQuest(quest.id)}
+            onClaim={() => {
+              void claimQuest(quest.id);
+            }}
           />
         ))}
       </div>
@@ -167,7 +170,6 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
   };
 
   const [isVerifying, setIsVerifying] = useState(false);
-  const verifyChannelSubscription = useGameStore((state) => state.verifyChannelSubscription);
 
   const canInteract = canClaim || (!isComplete && hasActionLink);
 
@@ -194,7 +196,8 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
             const data = await res.json();
             track('channel_subscription_checked', { verified: Boolean(data.verified) });
             if (data.verified) {
-                verifyChannelSubscription();
+                // The server recorded the subscription; adopt the save it returned.
+                applyPlayerPayload(data.player);
             } else {
                 alert("Subscription not found. Make sure you joined the channel.");
                 // Reset so they can try subscribing again if they want

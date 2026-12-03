@@ -3,7 +3,8 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 
 const app = express();
-const PORT = 3000;
+// PORT is overridable so a second local server can run next to one already on 3000.
+const PORT = Number(process.env.PORT) || 3000;
 
 // Need to handle raw body for JSON since the fetch handlers use req.json()
 // Actually it's easier to just pass the request into a Request object.
@@ -52,6 +53,7 @@ async function startServer() {
     'referrals',
     'smugglers-run',
     'sync',
+    'economy',
     'syndicates',
     'verify-channel',
     'telegram-webhook',
@@ -75,7 +77,7 @@ async function startServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: { port: PORT + 21678 } },
       appType: "spa",
     });
     app.use(vite.middlewares);

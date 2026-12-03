@@ -1,97 +1,85 @@
-import { getStore } from '../../server/mock-blobs';
+import { randomUUID } from 'node:crypto';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
+import { applyNeon, jsonResponse, toPlayerPayload, updateSave, type Mutation, type SaveRecord } from './_shared/saves';
 import { SMUGGLERS_RUN } from '../../src/game/config/economy';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
+interface ActiveRun {
+  runId: string;
+  /** Sectors cleared so far; the next resolve must be for sector cleared + 1. */
+  cleared: number;
+  multiplier: number;
+  fee: number;
 }
 
+/** Smuggler's Run, entirely server-side: the entry fee is taken here, every sector is rolled
+ * here, and the payout is computed from the server's own record of the run. The run lives in the
+ * save's server-only `activeSmugglersRun` field. */
 export default async (req: Request) => {
-  if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
-
-  let body: any;
   try {
-    body = await req.json();
-  } catch {
-    return jsonResponse({ error: 'invalid JSON' }, 400);
-  }
-
-  const user = verifyInitData(extractInitData(req, body), BOT_TOKEN);
-  if (!user) return jsonResponse({ error: 'invalid or missing initData' }, 401);
-
-  const store = getStore('game-saves');
-  
-  // Note: For real concurrency, we'd use a transaction or CAS (Compare-And-Swap).
-  // With mock-blobs we just get and set.
-  const state = await store.get(user.id, { type: 'json' });
-  if (!state) return jsonResponse({ error: 'Player state not found' }, 404);
-
-  const action = body.action; // 'start', 'resolve-sector', 'cash-out'
-
-  if (action === 'start') {
-    const fee = SMUGGLERS_RUN.ENTRY_FEE_NEON;
-    if (state.neon < fee) return jsonResponse({ error: 'INSUFFICIENT NEON' }, 400);
-
-    state.neon -= fee;
-    const runId = (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15));
-    
-    // Track active run in the state itself
-    state.activeSmugglersRun = {
-      runId,
-      multiplier: 1.0,
-      fee,
-    };
-    state.lastSaved = Date.now();
-    await store.setJSON(user.id, state);
-    
-    return jsonResponse({ runId });
-  }
-
-  if (action === 'resolve-sector') {
-    const run = state.activeSmugglersRun;
-    if (!run || run.runId !== body.runId) return jsonResponse({ error: 'invalid run' }, 400);
-
-    const sectorIndex = typeof body.sectorNumber === 'number' ? body.sectorNumber - 1 : -1;
-    const sector = SMUGGLERS_RUN.SECTORS[sectorIndex];
-    
-    if (!sector) return jsonResponse({ error: 'invalid sector' }, 400);
-
-    const success = Math.random() < sector.successChance;
-    
-    if (success) {
-      run.multiplier = sector.rewardMultiplier;
-    } else {
-      // Busted. Wipe the active run.
-      state.activeSmugglersRun = null;
+    if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return jsonResponse({ error: 'invalid JSON' }, 400);
     }
-    
-    state.lastSaved = Date.now();
-    await store.setJSON(user.id, state);
+    const user = verifyInitData(extractInitData(req, body), BOT_TOKEN);
+    if (!user) return jsonResponse({ error: 'invalid or missing initData' }, 401);
 
-    return jsonResponse({ success });
+    const action = body?.action;
+    const fail = (error: string, status = 400) => ({ error, status });
+
+    const outcome = await updateSave(user.id, (record: SaveRecord | null, now): Mutation<unknown> => {
+      if (!record) return fail('Player state not found', 404);
+      const run = record.activeSmugglersRun as ActiveRun | null | undefined;
+
+      if (action === 'start') {
+        const fee = SMUGGLERS_RUN.ENTRY_FEE_NEON;
+        if ((record.neon ?? 0) < fee) return fail('INSUFFICIENT NEON', 402);
+        applyNeon(record, -fee, "Smuggler's Run — Entry Fee", now);
+        const newRun: ActiveRun = { runId: randomUUID(), cleared: 0, multiplier: 1, fee };
+        record.activeSmugglersRun = newRun;
+        return { record, result: { runId: newRun.runId } };
+      }
+
+      if (action === 'resolve-sector') {
+        if (!run || run.runId !== body.runId) return fail('invalid run');
+        const sectorNumber = typeof body.sectorNumber === 'number' ? body.sectorNumber : -1;
+        if (sectorNumber !== run.cleared + 1) return fail('invalid sector');
+        const sector = SMUGGLERS_RUN.SECTORS[sectorNumber - 1];
+        if (!sector) return fail('invalid sector');
+        const success = Math.random() < sector.successChance;
+        record.activeSmugglersRun = success
+          ? { ...run, cleared: sectorNumber, multiplier: sector.rewardMultiplier }
+          : null;
+        return { record, result: { success } };
+      }
+
+      if (action === 'cash-out') {
+        if (!run || run.runId !== body.runId) return fail('invalid run');
+        if (run.cleared < 1) return fail('clear a sector first');
+        const payout = Math.round(run.fee * run.multiplier);
+        applyNeon(record, payout, "Smuggler's Run — Cash Out", now);
+        record.activeSmugglersRun = null;
+        return { record, result: { finalMultiplier: run.multiplier, payout } };
+      }
+
+      return fail('unknown action');
+    });
+
+    if (!outcome.ok) {
+      return jsonResponse(
+        { error: outcome.error, player: outcome.record ? toPlayerPayload(outcome.record) : null },
+        outcome.status,
+      );
+    }
+    return jsonResponse({ ...(outcome.result as object), player: toPlayerPayload(outcome.record) });
+  } catch (e: any) {
+    console.error('[smugglers-run.mts]', e);
+    return jsonResponse({ error: 'internal error' }, 500);
   }
-
-  if (action === 'cash-out') {
-    const run = state.activeSmugglersRun;
-    if (!run || run.runId !== body.runId) return jsonResponse({ error: 'invalid run' }, 400);
-
-    // Pay out based on the SERVER's tracked multiplier, not trusting the client.
-    const payout = Math.floor(run.fee * run.multiplier);
-    state.neon += payout;
-    state.activeSmugglersRun = null;
-    state.lastSaved = Date.now();
-    
-    await store.setJSON(user.id, state);
-
-    return jsonResponse({ finalMultiplier: run.multiplier, payout });
-  }
-
-  return jsonResponse({ error: 'unknown action' }, 400);
 };
 
 export const config = {

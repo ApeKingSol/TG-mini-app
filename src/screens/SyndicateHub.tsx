@@ -26,7 +26,7 @@ import {
 } from '../game/mock/syndicateApi';
 import { NightSiege } from './NightSiege';
 
-const CREATE_COST_NEON = 1000;
+const CREATE_COST_NEON = SYNDICATE_CREATE_COST_NEON;
 const NAME_MAX_LENGTH = 20;
 const TAG_MAX_LENGTH = 4;
 
@@ -204,8 +204,6 @@ interface CreateScreenProps {
  * Syndicate" race), the $NEON is refunded rather than silently lost. */
 function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
   const neon = useGameStore((state) => state.neon);
-  const spendNeon = useGameStore((state) => state.spendNeon);
-  const addNeon = useGameStore((state) => state.addNeon);
 
   const [name, setName] = useState('');
   const [tag, setTag] = useState('');
@@ -220,17 +218,11 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
     setError(null);
     setIsSubmitting(true);
 
-    if (!spendNeon(CREATE_COST_NEON, 'Syndicate Charter')) {
-      setError(`INSUFFICIENT NEON (${CREATE_COST_NEON} REQUIRED)`);
-      setIsSubmitting(false);
-      return;
-    }
-
+    // The server charges the fee (and refunds it if the charter fails).
     try {
       const syndicate = await createSyndicate(name, tag);
       onCreated(syndicate);
     } catch (err) {
-      addNeon(CREATE_COST_NEON, 'Syndicate Charter Refund');
       setError(err instanceof Error ? err.message.toUpperCase() : 'CHARTER FAILED');
       setIsSubmitting(false);
     }
@@ -454,7 +446,7 @@ interface ActiveScreenProps {
   onSyndicateUpdate: (syndicate: Syndicate) => void;
 }
 
-import { type SyndicateRole } from '../game/config/economy';
+import { type SyndicateRole, SYNDICATE_CREATE_COST_NEON } from '../game/config/economy';
 import { track } from '../utils/analytics';
 
 type MyRole = SyndicateRole;

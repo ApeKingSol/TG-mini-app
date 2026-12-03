@@ -1,9 +1,9 @@
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData, type VerifiedTelegramUser } from './_shared/verifyInitData';
 import { REFERRAL } from '../../src/game/config/economy';
+import { applyNeon, toPlayerPayload, updateSave } from './_shared/saves';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const MAX_WRITE_RETRIES = 5;
 
 /** Every response goes through here so no-cache headers can never be forgotten on a new branch
  * — same reasoning as sync.mts/night-siege.mts/syndicates.mts's identical helpers. */
@@ -62,78 +62,38 @@ function parseReferrerIdFromInitData(rawInitData: string): string | null {
   return match ? match[1] : null;
 }
 
-/** Safely applies a delta to `userId`'s own unclaimedNeon/unclaimedScrap (and, only for the
- * inviter side of a milestone credit, increments validReferralsCount) via the same
- * read-etag-modify-CAS-write retry loop as night-siege.mts's handleSubmitDamage/
- * creditNeonReward against this identical `game-saves` store. Every field already on the record
- * that isn't explicitly touched here is preserved by spreading `...record` first, so this can
- * never clobber another device's concurrent save of the same account — or, when crediting an
- * *inviter* (a different account entirely from the caller), any of that other player's own
- * data. Bumps `lastSaved` on every successful write: without that, a device that already pulled
- * a save once would never recognize this update as newer on its next scheduled poll (see
- * useCloudSync.ts's last-write-wins comparison) and would silently never adopt the credit at
- * all. Returns false if there's no save on file for `userId` (nothing safe to credit into) or if
- * every retry lost the CAS race. */
+/** Adds to `userId`'s unclaimed referral pools (and, for the inviter side of a milestone,
+ * validReferralsCount) through the shared CAS helper, so it can't clobber a concurrent sync of
+ * that account. Returns false if there's no save for `userId` or every retry lost the race. */
 async function creditUnclaimedRewards(
-  saves: ReturnType<typeof getStore>,
   userId: string,
   neonDelta: number,
   scrapDelta: number,
   incrementValidReferrals: boolean,
 ): Promise<boolean> {
-  for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt++) {
-    const existing = await saves.getWithMetadata(userId, { type: 'json' });
-    if (!existing) return false;
-
-    const record = existing.data as SaveRecordFields;
-    const updated: SaveRecordFields = {
-      ...record,
-      unclaimedNeon: (typeof record.unclaimedNeon === 'number' ? record.unclaimedNeon : 0) + neonDelta,
-      unclaimedScrap: (typeof record.unclaimedScrap === 'number' ? record.unclaimedScrap : 0) + scrapDelta,
-      ...(incrementValidReferrals && {
-        validReferralsCount:
-          (typeof record.validReferralsCount === 'number' ? record.validReferralsCount : 0) + 1,
-      }),
-      lastSaved: Date.now(),
-    };
-
-    const result = await saves.setJSON(userId, updated, { onlyIfMatch: existing.etag });
-    if (result.modified) return true;
-    // Conflicting concurrent write (this same account syncing from another device, or another
-    // milestone/claim landing on this exact record at the same instant) — retry against
-    // whatever the freshest record now holds.
-  }
-  return false;
+  const outcome = await updateSave(userId, (record) => {
+    if (!record) return { error: 'no save', status: 404 };
+    record.unclaimedNeon = (typeof record.unclaimedNeon === 'number' ? record.unclaimedNeon : 0) + neonDelta;
+    record.unclaimedScrap = (typeof record.unclaimedScrap === 'number' ? record.unclaimedScrap : 0) + scrapDelta;
+    if (incrementValidReferrals) {
+      record.validReferralsCount =
+        (typeof record.validReferralsCount === 'number' ? record.validReferralsCount : 0) + 1;
+    }
+    return { record, result: null };
+  });
+  return outcome.ok;
 }
 
-/** Bumps `userId`'s own totalReferralsCount by 1 — called exactly once, the moment a brand-new
- * invitee's link to them is first established (see handleRegister), independent of whether that
- * invitee ever goes on to reach Tier 5 (that separate, milestone-gated tally is
- * validReferralsCount, bumped instead by creditUnclaimedRewards from handleMilestoneReached).
- * Same CAS read-etag-modify-write retry loop as creditUnclaimedRewards, just for a single
- * counter rather than an economy credit — every other field on the record is preserved by
- * spreading `...record` first, same "never overwrite the rest of a save" guarantee. */
-async function incrementTotalReferralsCount(
-  saves: ReturnType<typeof getStore>,
-  userId: string,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt++) {
-    const existing = await saves.getWithMetadata(userId, { type: 'json' });
-    if (!existing) return false;
-
-    const record = existing.data as SaveRecordFields;
-    const updated: SaveRecordFields = {
-      ...record,
-      totalReferralsCount:
-        (typeof record.totalReferralsCount === 'number' ? record.totalReferralsCount : 0) + 1,
-      lastSaved: Date.now(),
-    };
-
-    const result = await saves.setJSON(userId, updated, { onlyIfMatch: existing.etag });
-    if (result.modified) return true;
-    // Conflicting concurrent write — retry against the freshest record.
-  }
-  return false;
+/** Bumps `userId`'s totalReferralsCount by 1 the moment a new invitee is first linked to them
+ * (see handleRegister). */
+async function incrementTotalReferralsCount(userId: string): Promise<boolean> {
+  const outcome = await updateSave(userId, (record) => {
+    if (!record) return { error: 'no save', status: 404 };
+    record.totalReferralsCount =
+      (typeof record.totalReferralsCount === 'number' ? record.totalReferralsCount : 0) + 1;
+    return { record, result: null };
+  });
+  return outcome.ok;
 }
 
 /** GET — this account's own Vault numbers plus its referral code (its own Telegram id;
@@ -204,7 +164,7 @@ async function handleRegister(
   const link: ReferralLink = { inviterId: referrerId, linkedAt: Date.now() };
   const result = await referralLinks.setJSON(user.id, link, { onlyIfNew: true });
   if (result.modified) {
-    await incrementTotalReferralsCount(saves, referrerId);
+    await incrementTotalReferralsCount(referrerId);
   }
   return jsonResponse({ ok: true, linked: result.modified });
 }
@@ -221,21 +181,20 @@ async function handleRegister(
  * both the reported tier and the referral link have been confirmed — never before — so a
  * premature/buggy call, or a genuinely unreferred player's own Tier-5 crossing, can never
  * permanently burn this account's one shot at a reward it might actually qualify for once (or
- * if) a real link exists. The reported `carTier` is trusted from the caller the same way
- * claimNeonSyphon/claimQuest/creditBossKillReward already trust their own callers elsewhere in
- * this codebase (this project's established client-trusted-economy model), rather than
- * re-deriving it from this account's own separately-synced `game-saves` record: that record is
- * written by this same device's own useCloudSync push, which is not guaranteed to have landed
- * yet at the exact moment tradeInCar fires this call, and re-checking against it here would risk
- * rejecting a completely legitimate milestone purely due to that ordinary sync-lag race. */
+ * if) a real link exists. The tier is read from this account's own save: trade-ins happen on
+ * the server (economy.mts 'trade-in'), and the client only calls this after that response, so
+ * the save already holds the new tier. */
 async function handleMilestoneReached(
   user: VerifiedTelegramUser,
-  body: MilestoneReachedBody,
+  _body: MilestoneReachedBody,
   saves: ReturnType<typeof getStore>,
   referralLinks: ReturnType<typeof getStore>,
   referralMilestones: ReturnType<typeof getStore>,
 ): Promise<Response> {
-  const carTier = typeof body.carTier === 'number' ? body.carTier : NaN;
+  // The tier comes from the server's own save (trade-ins happen server-side, see economy.mts),
+  // never from the request body.
+  const saved = (await saves.get(user.id, { type: 'json' })) as SaveRecordFields | null;
+  const carTier = typeof saved?.carTier === 'number' ? saved.carTier : NaN;
   if (!Number.isFinite(carTier) || carTier < REFERRAL.MILESTONE_CAR_TIER) {
     return jsonResponse({ error: `carTier must be at least ${REFERRAL.MILESTONE_CAR_TIER}.` }, 400);
   }
@@ -254,14 +213,12 @@ async function handleMilestoneReached(
   }
 
   const ownCredited = await creditUnclaimedRewards(
-    saves,
     user.id,
     REFERRAL.MILESTONE_NEON_REWARD,
     REFERRAL.MILESTONE_SCRAP_REWARD,
     false,
   );
   await creditUnclaimedRewards(
-    saves,
     link.inviterId,
     REFERRAL.MILESTONE_NEON_REWARD,
     REFERRAL.MILESTONE_SCRAP_REWARD,
@@ -282,39 +239,21 @@ async function handleMilestoneReached(
  * beforehand — is what ReferralsScreen.tsx credits locally via GameStore's
  * claimReferralRewards, so a milestone credit that lands in the gap between this account's last
  * poll and this exact claim can never be silently dropped or double-counted. */
-async function handleClaimRewards(
-  user: VerifiedTelegramUser,
-  saves: ReturnType<typeof getStore>,
-): Promise<Response> {
-  for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt++) {
-    const existing = await saves.getWithMetadata(user.id, { type: 'json' });
-    if (!existing) return jsonResponse({ error: 'No save found for this account.' }, 404);
-
-    const record = existing.data as SaveRecordFields;
+async function handleClaimRewards(user: VerifiedTelegramUser): Promise<Response> {
+  const outcome = await updateSave(user.id, (record) => {
+    if (!record) return { error: 'No save found for this account.', status: 404 };
     const neonClaimed = typeof record.unclaimedNeon === 'number' ? record.unclaimedNeon : 0;
     const scrapClaimed = typeof record.unclaimedScrap === 'number' ? record.unclaimedScrap : 0;
-    if (neonClaimed <= 0 && scrapClaimed <= 0) {
-      return jsonResponse({ neonClaimed: 0, scrapClaimed: 0 });
-    }
-
-    const updated: SaveRecordFields = {
-      ...record,
-      neon: (typeof record.neon === 'number' ? record.neon : 0) + neonClaimed,
-      scrap: (typeof record.scrap === 'number' ? record.scrap : 0) + scrapClaimed,
-      unclaimedNeon: 0,
-      unclaimedScrap: 0,
-      lastSaved: Date.now(),
-    };
-
-    const result = await saves.setJSON(user.id, updated, { onlyIfMatch: existing.etag });
-    if (result.modified) {
-      return jsonResponse({ neonClaimed, scrapClaimed });
-    }
-    // Conflicting concurrent write (e.g. this account's own device pushing a routine sync at
-    // the same instant) — retry against the freshest record.
-  }
-
-  return jsonResponse({ error: 'Could not claim rewards — please try again.' }, 409);
+    if (neonClaimed <= 0 && scrapClaimed <= 0) return { error: 'nothing to claim', status: 200 };
+    if (neonClaimed > 0) applyNeon(record, neonClaimed, 'Referral Rewards Claimed', Date.now());
+    record.scrap = (typeof record.scrap === 'number' ? record.scrap : 0) + scrapClaimed;
+    record.unclaimedNeon = 0;
+    record.unclaimedScrap = 0;
+    return { record, result: { neonClaimed, scrapClaimed } };
+  });
+  if (outcome.ok) return jsonResponse({ ...outcome.result, player: toPlayerPayload(outcome.record) });
+  if (outcome.error === 'nothing to claim') return jsonResponse({ neonClaimed: 0, scrapClaimed: 0 });
+  return jsonResponse({ error: outcome.error }, outcome.status === 200 ? 409 : outcome.status);
 }
 
 async function handlePost(
@@ -341,7 +280,7 @@ async function handlePost(
     case 'milestone-reached':
       return handleMilestoneReached(user, payload as MilestoneReachedBody, saves, referralLinks, referralMilestones);
     case 'claim-rewards':
-      return handleClaimRewards(user, saves);
+      return handleClaimRewards(user);
     default:
       return jsonResponse(
         { error: 'action must be one of: register, milestone-reached, claim-rewards' },

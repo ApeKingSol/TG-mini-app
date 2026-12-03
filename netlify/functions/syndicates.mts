@@ -1,5 +1,7 @@
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData, type VerifiedTelegramUser } from './_shared/verifyInitData';
+import { applyNeon, toPlayerPayload, updateSave } from './_shared/saves';
+import { SYNDICATE_CREATE_COST_NEON } from '../../src/game/config/economy';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const DEFAULT_MAX_MEMBERS = 50;
@@ -194,13 +196,33 @@ async function handleCreate(
     coLeaderIds: [],
   };
 
+  // The charter fee is charged here, before anything is created, and refunded if the
+  // membership slot turns out to be taken.
+  const charge = await updateSave(user.id, (save, now) => {
+    if (!save) return { error: 'No save on file yet — try again in a moment.', status: 404 };
+    if ((save.neon ?? 0) < SYNDICATE_CREATE_COST_NEON) {
+      return { error: `INSUFFICIENT NEON (${SYNDICATE_CREATE_COST_NEON} REQUIRED)`, status: 402 };
+    }
+    applyNeon(save, -SYNDICATE_CREATE_COST_NEON, 'Syndicate Charter', now);
+    return { record: save, result: null };
+  });
+  if (!charge.ok) return jsonResponse({ error: charge.error }, charge.status);
+
   const reserved = await membership.set(membershipKey(user.id), record.id, { onlyIfNew: true });
   if (!reserved.modified) {
-    return jsonResponse({ error: 'You are already in a Syndicate.' }, 409);
+    const refund = await updateSave(user.id, (save, now) => {
+      if (!save) return { error: 'no save', status: 404 };
+      applyNeon(save, SYNDICATE_CREATE_COST_NEON, 'Syndicate Charter Refund', now);
+      return { record: save, result: null };
+    });
+    return jsonResponse(
+      { error: 'You are already in a Syndicate.', player: refund.ok ? toPlayerPayload(refund.record) : null },
+      409,
+    );
   }
 
   await syndicates.setJSON(record.id, record);
-  return jsonResponse(toPublicSyndicate(record));
+  return jsonResponse({ ...toPublicSyndicate(record), player: toPlayerPayload(charge.record) });
 }
 
 async function handleJoin(

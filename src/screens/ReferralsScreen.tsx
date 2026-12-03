@@ -71,7 +71,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
     setClaimError(null);
     try {
       const { neonClaimed, scrapClaimed } = await submitReferralClaim();
-      claimReferralRewards(neonClaimed, scrapClaimed);
+      claimReferralRewards(scrapClaimed);
       track('referral_rewards_claimed', { neon: neonClaimed, scrap: scrapClaimed });
     } catch (err) {
       setClaimError(err instanceof Error ? err.message : 'Claim failed — try again.');

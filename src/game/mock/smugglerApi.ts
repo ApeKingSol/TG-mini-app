@@ -1,19 +1,18 @@
-import { SMUGGLERS_RUN } from '../config/economy';
+import { postWithPlayer } from '../api/serverApi';
 
-export async function startConvoy(_fee: number): Promise<{ runId: string }> {
-  return { runId: Math.random().toString(36).substring(2, 15) };
+/** Smuggler's Run is decided entirely by netlify/functions/smugglers-run.mts: it takes the entry
+ * fee, rolls every sector and pays out from its own record of the run. Each response's save
+ * payload (the new $NEON balance) is applied by postWithPlayer. */
+const ENDPOINT = '/api/smugglers-run';
+
+export async function startConvoy(): Promise<{ runId: string }> {
+  return postWithPlayer<{ runId: string }>(ENDPOINT, { action: 'start' });
 }
 
-export async function resolveSector(sectorNumber: number, _runId: string): Promise<{ success: boolean }> {
-  const sectorIndex = sectorNumber - 1;
-  const sector = SMUGGLERS_RUN.SECTORS[sectorIndex];
-  
-  if (!sector) throw new Error('Invalid sector');
-  
-  const success = Math.random() < sector.successChance;
-  return { success };
+export async function resolveSector(sectorNumber: number, runId: string): Promise<{ success: boolean }> {
+  return postWithPlayer<{ success: boolean }>(ENDPOINT, { action: 'resolve-sector', runId, sectorNumber });
 }
 
-export async function cashOutConvoy(currentMultiplier: number, _runId: string): Promise<{ finalMultiplier: number, payout?: number }> {
-  return { finalMultiplier: currentMultiplier };
+export async function cashOutConvoy(runId: string): Promise<{ finalMultiplier: number; payout: number }> {
+  return postWithPlayer<{ finalMultiplier: number; payout: number }>(ENDPOINT, { action: 'cash-out', runId });
 }

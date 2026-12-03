@@ -1,3 +1,4 @@
+import { postWithPlayer } from '../api/serverApi';
 import { WebApp, isRunningInTelegram } from '../../lib/telegram';
 
 /**
@@ -130,10 +131,6 @@ export interface ReferralClaimResult {
  * whatever number happened to be on screen right before the request. */
 export function submitReferralClaim(): Promise<ReferralClaimResult> {
   if (!isRunningInTelegram()) return requireTelegram();
-  return fetch(REFERRALS_ENDPOINT, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ initData: WebApp.initData, action: 'claim-rewards' }),
-    cache: 'no-store',
-  }).then((response) => parseJsonOrThrow<ReferralClaimResult>(response));
+  // The response's player payload (new $NEON, zeroed pools) is applied by postWithPlayer.
+  return postWithPlayer<ReferralClaimResult>(REFERRALS_ENDPOINT, { action: 'claim-rewards' });
 }

@@ -214,8 +214,8 @@ export function ShopModal({ onClose }: ShopModalProps) {
     }
   };
 
-  const handleExchange = (neonAmount: number) => {
-    if (!exchangeNeonForScrap(neonAmount)) {
+  const handleExchange = async (neonAmount: number) => {
+    if (!(await exchangeNeonForScrap(neonAmount))) {
       showMessage('Not enough NEON.');
       return;
     }

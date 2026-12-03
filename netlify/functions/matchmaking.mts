@@ -1,7 +1,9 @@
 import { getStore } from '../../server/mock-blobs';
 import { extractInitData, verifyInitData } from './_shared/verifyInitData';
 import { getLeagueForTier, type LeagueId } from '../../src/game/config/carTiers';
-import { getCarStats } from '../../src/game/config/economy';
+import { AUTO_DRAG, getCarStats } from '../../src/game/config/economy';
+import { randomUUID } from 'node:crypto';
+import { applyNeon, readSave, toPlayerPayload, updateSave } from './_shared/saves';
 
 function getStatPower(stats: { topSpeed: number; acceleration: number; handling: number }): number {
   return stats.topSpeed + stats.acceleration + stats.handling;
@@ -138,37 +140,82 @@ interface CancelBody {
 }
 type PostBody = HostBody | StatusBody | AcceptBody | CancelBody;
 
+/** Escrow for a hosted race: the host's bet is taken when the race is listed, the accepter's
+ * when they accept, and the winner is paid in the same request that decides the race — so a
+ * bet can never be skipped and a payout or racesWon can never be self-reported. */
+const betLabel = (opponentName: string) => `Auto-Drag — Bet (vs ${opponentName})`;
+
+function netPayout(bet: number): number {
+  const gross = Math.round(bet * AUTO_DRAG.GROSS_WIN_MULTIPLIER_PLAYER);
+  return gross - Math.round(gross * AUTO_DRAG.SYSTEM_TAX_RATE);
+}
+
+/** Returns a still-open race's bet to its host and closes the race. Only succeeds (and only
+ * refunds) if the race was still 'open' at the moment of the CAS write, so it can never refund a
+ * race that was just matched. */
+async function closeOpenRaceAndRefund(races: ReturnType<typeof getStore>, key: string): Promise<boolean> {
+  for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt++) {
+    const existing = await races.getWithMetadata(key, { type: 'json' });
+    if (!existing) return false;
+    const record = existing.data as StoredRace;
+    if (record.status !== 'open') return false;
+    const result = await races.setJSON(key, { ...record, status: 'cancelled' }, { onlyIfMatch: existing.etag });
+    if (!result.modified) continue;
+    await updateSave(record.hostId, (save, now) => {
+      if (!save) return { error: 'no save', status: 404 };
+      applyNeon(save, record.betAmount, 'Auto-Drag — Bet Refund', now);
+      if (save.activeHostedRace?.key === key) save.activeHostedRace = null;
+      return { record: save, result: null };
+    });
+    return true;
+  }
+  return false;
+}
+
 async function handleHost(
   user: { id: string; firstName: string },
   body: HostBody,
   races: ReturnType<typeof getStore>,
 ): Promise<Response> {
   const betAmount = typeof body.betAmount === 'number' ? body.betAmount : NaN;
-  const carTier = typeof body.carTier === 'number' ? body.carTier : NaN;
-  if (!Number.isFinite(betAmount) || betAmount <= 0 || !Number.isFinite(carTier) || carTier <= 0) {
-    return jsonResponse({ error: 'betAmount and carTier must be positive numbers' }, 400);
+  if (!(AUTO_DRAG.BET_TIERS as readonly number[]).includes(betAmount)) {
+    return jsonResponse({ error: 'Invalid bet.' }, 400);
   }
 
-  const league = getLeagueForTier(carTier).id;
+  // One open race per host: hosting again closes (and refunds) the previous listing.
+  const before = await readSave(user.id);
+  if (before?.activeHostedRace?.key) await closeOpenRaceAndRefund(races, before.activeHostedRace.key);
+
+  const id = randomUUID();
+  let league: LeagueId = 'street';
+  let key = '';
+  const debit = await updateSave(user.id, (save, now) => {
+    if (!save) return { error: 'No save on file yet — try again in a moment.', status: 404 };
+    if ((save.neon ?? 0) < betAmount) return { error: 'Not enough NEON.', status: 402 };
+    league = getLeagueForTier(save.carTier ?? 1).id;
+    key = raceKey(league, id);
+    applyNeon(save, -betAmount, 'Auto-Drag — Bet (hosted race)', now);
+    save.activeHostedRace = { key, betAmount };
+    return { record: save, result: save.carTier ?? 1 };
+  });
+  if (!debit.ok) return jsonResponse({ error: debit.error }, debit.status);
+
   const record: StoredRace = {
-    id: (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)),
+    id,
     league,
     status: 'open',
     hostId: user.id,
     hostName: user.firstName,
-    hostCarTier: carTier,
+    hostCarTier: debit.result,
     betAmount,
     createdAt: Date.now(),
   };
-
-  await races.setJSON(raceKey(league, record.id), record);
-  return jsonResponse({ matchId: record.id });
+  await races.setJSON(key, record);
+  return jsonResponse({ matchId: record.id, player: toPlayerPayload(debit.record) });
 }
 
 /** matchId alone doesn't say which league prefix a race was stored under, so every lookup by id
- * (status/accept/cancel) has to check all four leagues rather than one direct `get`. Four Blobs
- * reads for an occasional poll/action is a fine trade against storing the league twice or making
- * the client track it. */
+ * (status/accept/cancel) has to check all four leagues rather than one direct `get`. */
 async function findRaceById(
   races: ReturnType<typeof getStore>,
   matchId: string,
@@ -196,8 +243,18 @@ async function handleStatus(
     return jsonResponse({ error: 'Only the host can poll this race.' }, 403);
   }
 
+  if (found.record.status === 'open' && Date.now() - found.record.createdAt > RACE_STALE_MS) {
+    await closeOpenRaceAndRefund(races, found.key);
+    const save = await readSave(user.id);
+    return jsonResponse({ status: 'cancelled', player: save ? toPlayerPayload(save) : null });
+  }
   if (found.record.status === 'matched') {
-    return jsonResponse({ status: 'matched', opponent: toOpenChallengeFromAccepter(found.record) });
+    const save = await readSave(user.id);
+    return jsonResponse({
+      status: 'matched',
+      opponent: toOpenChallengeFromAccepter(found.record),
+      player: save ? toPlayerPayload(save) : null,
+    });
   }
   return jsonResponse({ status: found.record.status });
 }
@@ -208,45 +265,85 @@ async function handleAccept(
   races: ReturnType<typeof getStore>,
 ): Promise<Response> {
   const matchId = typeof body.matchId === 'string' ? body.matchId : '';
-  const carTier = typeof body.carTier === 'number' ? body.carTier : NaN;
-  if (!matchId || !Number.isFinite(carTier) || carTier <= 0) {
-    return jsonResponse({ error: 'matchId and carTier are required' }, 400);
+  if (!matchId) return jsonResponse({ error: 'matchId is required' }, 400);
+
+  const found = await findRaceById(races, matchId);
+  if (!found) return jsonResponse({ error: 'This match is no longer available.' }, 404);
+  const race = found.record;
+  if (race.hostId === user.id) return jsonResponse({ error: "You can't accept your own race." }, 400);
+  if (race.status !== 'open' || Date.now() - race.createdAt > RACE_STALE_MS) {
+    return jsonResponse({ error: 'This match is no longer available.' }, 409);
   }
 
-  for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt++) {
-    const found = await findRaceById(races, matchId);
-    if (!found) return jsonResponse({ error: 'This match is no longer available.' }, 404);
-    if (found.record.hostId === user.id) {
-      return jsonResponse({ error: "You can't accept your own race." }, 400);
-    }
-    if (found.record.status !== 'open') {
-      return jsonResponse({ error: 'This match is no longer available.' }, 409);
-    }
+  // Take the accepter's bet first; refunded below if the race slips away.
+  let accepterCarTier = 1;
+  const debit = await updateSave(user.id, (save, now) => {
+    if (!save) return { error: 'No save on file yet — try again in a moment.', status: 404 };
+    if ((save.neon ?? 0) < race.betAmount) return { error: 'Not enough NEON.', status: 402 };
+    accepterCarTier = save.carTier ?? 1;
+    applyNeon(save, -race.betAmount, betLabel(race.hostName), now);
+    return { record: save, result: null };
+  });
+  if (!debit.ok) return jsonResponse({ error: debit.error }, debit.status);
 
+  let matched: StoredRace | null = null;
+  for (let attempt = 0; attempt < MAX_WRITE_RETRIES && !matched; attempt++) {
     const existing = await races.getWithMetadata(found.key, { type: 'json' });
-    if (!existing) return jsonResponse({ error: 'This match is no longer available.' }, 404);
+    if (!existing) break;
+    const current = existing.data as StoredRace;
+    if (current.status !== 'open') break;
 
-    const hostPower = getStatPower(getCarStats(found.record.hostCarTier, []));
-    const accepterPower = getStatPower(getCarStats(carTier, []));
-    let hostScore = hostPower + (Math.random() * 100);
-    const accepterScore = accepterPower + (Math.random() * 100);
+    const hostPower = getStatPower(getCarStats(current.hostCarTier, []));
+    const accepterPower = getStatPower(getCarStats(accepterCarTier, []));
+    let hostScore = hostPower + Math.random() * 100;
+    const accepterScore = accepterPower + Math.random() * 100;
     if (hostScore === accepterScore) hostScore += 1;
-    const winnerId = hostScore > accepterScore ? found.record.hostId : user.id;
+    const winnerId = hostScore > accepterScore ? current.hostId : user.id;
 
     const updated: StoredRace = {
-      ...found.record,
+      ...current,
       status: 'matched',
       accepterId: user.id,
       accepterName: user.firstName,
-      accepterCarTier: carTier,
+      accepterCarTier,
       winnerId,
     };
     const result = await races.setJSON(found.key, updated, { onlyIfMatch: existing.etag });
-    if (result.modified) return jsonResponse({ opponent: toOpenChallengeFromHost(updated) });
-    // etag mismatch — someone else (or another retry of this same request) claimed it first.
+    if (result.modified) matched = updated;
   }
 
-  return jsonResponse({ error: 'This match is no longer available.' }, 409);
+  if (!matched) {
+    await updateSave(user.id, (save, now) => {
+      if (!save) return { error: 'no save', status: 404 };
+      applyNeon(save, race.betAmount, 'Auto-Drag — Bet Refund', now);
+      return { record: save, result: null };
+    });
+    return jsonResponse({ error: 'This match is no longer available.' }, 409);
+  }
+
+  const winnerId = matched.winnerId!;
+  const payout = netPayout(matched.betAmount);
+  const winnerOpponentName = winnerId === matched.hostId ? user.firstName : matched.hostName;
+  await updateSave(winnerId, (save, now) => {
+    if (!save) return { error: 'no save', status: 404 };
+    applyNeon(save, payout, `Auto-Drag — Win (vs ${winnerOpponentName})`, now);
+    save.racesWon = (typeof save.racesWon === 'number' ? save.racesWon : 0) + 1;
+    if (save.activeHostedRace?.key === found.key) save.activeHostedRace = null;
+    return { record: save, result: null };
+  });
+  if (winnerId !== matched.hostId) {
+    await updateSave(matched.hostId, (save) => {
+      if (!save || save.activeHostedRace?.key !== found.key) return { error: 'nothing to clear', status: 200 };
+      save.activeHostedRace = null;
+      return { record: save, result: null };
+    });
+  }
+
+  const save = await readSave(user.id);
+  return jsonResponse({
+    opponent: toOpenChallengeFromHost(matched),
+    player: save ? toPlayerPayload(save) : null,
+  });
 }
 
 async function handleCancel(
@@ -263,8 +360,9 @@ async function handleCancel(
     return jsonResponse({ error: 'Only the host can cancel this race.' }, 403);
   }
 
-  await races.delete(found.key);
-  return jsonResponse({ ok: true });
+  await closeOpenRaceAndRefund(races, found.key);
+  const save = await readSave(user.id);
+  return jsonResponse({ ok: true, player: save ? toPlayerPayload(save) : null });
 }
 
 async function handlePost(req: Request, races: ReturnType<typeof getStore>): Promise<Response> {

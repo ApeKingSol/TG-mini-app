@@ -1,3 +1,5 @@
+import { applyPlayerPayload } from '../game/api/serverApi';
+import type { ServerPlayerPayload } from '../game/config/syncFields';
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Award, ChevronRight, Trophy, Gauge, Lock, Package, Radio, type LucideIcon } from 'lucide-react';
@@ -276,8 +278,8 @@ function NeonSyphonCard() {
   const msRemaining =
     lastNeonSyphonTime === null ? 0 : NEON_SYPHON.COOLDOWN_MS - (now - lastNeonSyphonTime);
 
-  const handleClaim = () => {
-    const granted = claimNeonSyphon();
+  const handleClaim = async () => {
+    const granted = await claimNeonSyphon();
     if (granted === null) return; // cooldown ticked over between render and click — no-op
     setFlash(granted);
     window.setTimeout(() => setFlash(null), 2000);
@@ -416,9 +418,13 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
   const neon = useGameStore((state) => state.neon);
   const carTier = useGameStore((state) => state.carTier);
   const installedUpgrades = useGameStore((state) => state.installedUpgrades);
-  const spendNeon = useGameStore((state) => state.spendNeon);
-  const addNeon = useGameStore((state) => state.addNeon);
+  const raceBot = useGameStore((state) => state.raceBot);
   const recordRaceResult = useGameStore((state) => state.recordRaceResult);
+  // The server decides every race and returns the save with the bet and payout already applied;
+  // it's held here and applied when the animation ends, so the balance doesn't spoil the result.
+  const pendingPlayerRef = useRef<ServerPlayerPayload | null>(null);
+  const [isStartingBotRace, setIsStartingBotRace] = useState(false);
+  const [botRaceError, setBotRaceError] = useState<string | null>(null);
 
   const stats = getCarStats(carTier, installedUpgrades);
   const playerCarImage = getCarTier(carTier).image;
@@ -520,28 +526,19 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
     bet: number,
     rivalPowerValue: number,
     rivalImage: string,
-    betLabel: string,
-    forcedWinnerId?: string,
+    winnerSide: RaceSide,
+    mode: 'pvp' | 'ai',
+    player: ServerPlayerPayload | null,
   ): boolean => {
-    if (neon < bet || !spendNeon(bet, betLabel)) return false;
     track('race_started', {
       bet,
-      mode: forcedWinnerId ? 'pvp' : 'ai',
+      mode,
       win_chance: Math.round(computeWinChancePercent(playerPower, rivalPowerValue)),
     });
 
     setBetAmount(bet);
     setRivalCarImage(rivalImage);
-
-    let winnerSide: RaceSide;
-    if (forcedWinnerId) {
-      winnerSide = forcedWinnerId === getTelegramUserId() ? 'player' : 'rival';
-    } else {
-      let playerScore = playerPower + (Math.random() * 100);
-      const opponentScore = rivalPowerValue + (Math.random() * 100);
-      if (playerScore === opponentScore) playerScore += 1;
-      winnerSide = playerScore > opponentScore ? 'player' : 'rival';
-    }
+    pendingPlayerRef.current = player;
     winnerRef.current = winnerSide;
 
     const boostIndex = 3 + Math.floor(Math.random() * 3);
@@ -638,16 +635,30 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
 
   /** One real (mock, for now) opponent's stats come from their own tier, same as the
    * player's — no flat baseline, no jitter, nothing hidden. */
-  const resolveMatch = (opponent: OpenChallenge) => {
+  const resolveMatch = (opponent: OpenChallenge, player: ServerPlayerPayload | null) => {
     const rivalPowerValue = getStatPower(getCarStats(opponent.opponentCarTier, []));
     const rivalImage = getCarTier(opponent.opponentCarTier).image;
     beginRace(
       opponent.betAmount,
       rivalPowerValue,
       rivalImage,
-      `Auto-Drag — Bet (vs ${opponent.opponentName})`,
-      opponent.winnerId,
+      opponent.winnerId === getTelegramUserId() ? 'player' : 'rival',
+      'pvp',
+      player,
     );
+  };
+
+  const startBotRace = async () => {
+    if (!canAffordBet || isStartingBotRace) return;
+    setBotRaceError(null);
+    setIsStartingBotRace(true);
+    const outcome = await raceBot(betAmount);
+    setIsStartingBotRace(false);
+    if (!outcome) {
+      setBotRaceError('Could not start the race — try again.');
+      return;
+    }
+    beginRace(betAmount, getBotRivalPower(), getCarTier(18).image, outcome.won ? 'player' : 'rival', 'ai', outcome.player);
   };
 
   const startHosting = () => {
@@ -659,9 +670,9 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
         // The player may have already cancelled while this "create the match" call was in
         // flight — don't start waiting for an opponent on a match that was just torn down.
         if (!hostActiveRef.current) return;
-        cancelHostRef.current = subscribeToMatchResult(matchId, (opponent) => {
+        cancelHostRef.current = subscribeToMatchResult(matchId, (opponent, player) => {
           cancelHostRef.current = null;
-          resolveMatch(opponent);
+          resolveMatch(opponent, player);
         });
       })
       .catch(() => {
@@ -685,9 +696,9 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
     if (neon < challenge.betAmount || acceptingMatchId !== null) return;
     setAcceptingMatchId(challenge.id);
     acceptMatchFromDatabase(challenge.id, carTier)
-      .then((confirmed) => {
+      .then(({ opponent, player }) => {
         setAcceptingMatchId(null);
-        resolveMatch(confirmed);
+        resolveMatch(opponent, player);
       })
       .catch(() => {
         // Someone else claimed it first — drop it from the list and let the player pick again.
@@ -736,7 +747,8 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
         setRivalProgress(finalWinner === 'rival' ? 100 : rivalCumulativeRef.current.at(-1)!);
         setWinner(finalWinner);
         setRaceState('finished');
-        if (finalWinner === 'player') addNeon(netPayout, `Auto-Drag — Win (${raceMode})`);
+        applyPlayerPayload(pendingPlayerRef.current);
+        pendingPlayerRef.current = null;
         if (raceMode === 'player') {
           recordRaceResult(finalWinner === 'player' ? 'win' : 'loss');
         }
@@ -873,15 +885,8 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
 
               <motion.button
                 type="button"
-                onClick={() =>
-                  beginRace(
-                    betAmount,
-                    getBotRivalPower(),
-                    getCarTier(18).image,
-                    'Auto-Drag — Bet (bot)',
-                  )
-                }
-                disabled={!canAffordBet}
+                onClick={() => void startBotRace()}
+                disabled={!canAffordBet || isStartingBotRace}
                 whileTap={canAffordBet ? { scale: 0.95 } : undefined}
                 className="mt-4 w-full rounded-lg border border-neon-magenta/50 bg-neon-magenta/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-neon-magenta transition-colors disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-transparent disabled:text-neutral-600"
               >
@@ -889,6 +894,9 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
               </motion.button>
               {!canAffordBet && (
                 <p className="mt-2 text-center text-xs text-red-400">Not enough NEON</p>
+              )}
+              {botRaceError && (
+                <p className="mt-2 text-center text-xs text-red-400">{botRaceError}</p>
               )}
             </div>
           )}
