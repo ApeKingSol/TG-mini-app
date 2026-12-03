@@ -22,6 +22,7 @@ import {
   NEON_TO_SCRAP_RATE,
   NEON_EXCHANGE_PACKAGES,
 } from '../game/config/economy';
+import { track } from '../utils/analytics';
 
 const CREATE_INVOICE_ENDPOINT = '/api/create-invoice';
 
@@ -56,6 +57,10 @@ const CONFIRMATION_TIMEOUT_MS = 20_000;
  * never grants, even if bought while a Mega boost is already active. Mirrors the Garage's other
  * modals (DailyRewardScreen) for a visually consistent overlay/panel structure. */
 export function ShopModal({ onClose }: ShopModalProps) {
+  useEffect(() => {
+    track('shop_opened');
+  }, []);
+
   // Freeze the page behind the sheet while it's open, so a drag can't move what's underneath.
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -168,6 +173,7 @@ export function ShopModal({ onClose }: ShopModalProps) {
     }
 
     setIsPurchasing(true);
+    track('purchase_started', { item });
     try {
       const res = await fetch(CREATE_INVOICE_ENDPOINT, {
         method: 'POST',
@@ -190,15 +196,20 @@ export function ShopModal({ onClose }: ShopModalProps) {
       WebApp.openInvoice(invoiceUrl, (status) => {
         setIsPurchasing(false);
         if (status === 'paid') {
+          track('purchase_completed', { item });
           setIsConfirmingPayment(true);
         } else if (status === 'failed') {
+          track('purchase_failed', { item, reason: 'payment_failed' });
           showMessage('Payment failed — try again.');
+        } else if (status === 'cancelled') {
+          track('purchase_cancelled', { item });
         }
         // 'cancelled' / 'pending' — no message; the player just backed out, or Telegram is
         // still resolving it and may fire this callback again.
       });
     } catch (err) {
       setIsPurchasing(false);
+      track('purchase_failed', { item, reason: err instanceof Error ? err.message : 'checkout_error' });
       showMessage(err instanceof Error ? err.message : 'Could not start checkout.');
     }
   };

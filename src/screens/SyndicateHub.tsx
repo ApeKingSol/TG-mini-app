@@ -69,18 +69,21 @@ export function SyndicateHub() {
   }, [setSyndicateId]);
 
   const handleCreated = (syndicate: Syndicate) => {
+    track('syndicate_created');
     setMySyndicate(syndicate);
     setView('active');
     setSyndicateId(syndicate.id);
   };
 
   const handleJoined = (syndicate: Syndicate) => {
+    track('syndicate_joined');
     setMySyndicate(syndicate);
     setView('active');
     setSyndicateId(syndicate.id);
   };
 
   const handleLeft = () => {
+    track('syndicate_left');
     setMySyndicate(null);
     setView('menu');
     setSyndicateId(null);
@@ -452,6 +455,7 @@ interface ActiveScreenProps {
 }
 
 import { type SyndicateRole } from '../game/config/economy';
+import { track } from '../utils/analytics';
 
 type MyRole = SyndicateRole;
 

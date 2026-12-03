@@ -5,6 +5,7 @@ import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
 import { REFERRAL } from '../game/config/economy';
 import { fetchReferralsData, submitReferralClaim } from '../game/mock/referralsApi';
 import { WebApp } from '../lib/telegram';
+import { track } from '../utils/analytics';
 
 /** The bot this Mini App is served from — no leading @, no https://t.me/ prefix. */
 const BOT_USERNAME = 'garage_mechanic_bot';
@@ -71,6 +72,7 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
     try {
       const { neonClaimed, scrapClaimed } = await submitReferralClaim();
       claimReferralRewards(neonClaimed, scrapClaimed);
+      track('referral_rewards_claimed', { neon: neonClaimed, scrap: scrapClaimed });
     } catch (err) {
       setClaimError(err instanceof Error ? err.message : 'Claim failed — try again.');
     } finally {
@@ -84,12 +86,14 @@ export function ReferralsScreen({ onBack }: ReferralsScreenProps) {
     if (!referralLink) return;
     const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent(REFERRAL_SHARE_TEXT)}`;
     WebApp.openTelegramLink(shareUrl);
+    track('referral_link_shared');
   };
 
   const handleCopy = async () => {
     if (!referralLink) return;
     try {
       await navigator.clipboard.writeText(referralLink);
+      track('referral_link_copied');
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {

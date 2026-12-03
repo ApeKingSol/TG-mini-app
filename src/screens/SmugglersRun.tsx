@@ -6,6 +6,7 @@ import { useGameStore } from '../game/store/GameStore';
 import { SMUGGLERS_RUN, type SmugglersRunSector } from '../game/config/economy';
 import { getCarTier } from '../game/config/carTiers';
 import { cashOutConvoy, resolveSector, startConvoy } from '../game/mock/smugglerApi';
+import { track } from '../utils/analytics';
 
 type GameState = 'idle' | 'rolling' | 'decision' | 'busted' | 'cashed_out';
 type SectorStatus = 'upcoming' | 'active' | 'cleared' | 'busted';
@@ -57,11 +58,17 @@ export function SmugglersRun({ onExit }: SmugglersRunProps) {
   useEffect(() => {
     if (gameState === 'decision') setFlash({ id: crypto.randomUUID(), color: 'green' });
     if (gameState === 'busted') setFlash({ id: crypto.randomUUID(), color: 'red' });
+    // one analytics event per outcome
+    if (gameState === 'decision') track('smugglers_sector_cleared', { sector: currentSector });
+    if (gameState === 'busted') track('smugglers_busted', { sector: currentSector });
+    if (gameState === 'cashed_out') track('smugglers_cashed_out', { sector: currentSector, payout: finalPayout });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState]);
 
   const handleStartEngine = async () => {
     if (!canAffordFee || isBusy) return;
     if (!spendNeon(SMUGGLERS_RUN.ENTRY_FEE_NEON, "Smuggler's Run — Entry Fee")) return;
+    track('smugglers_started', { fee: SMUGGLERS_RUN.ENTRY_FEE_NEON });
     setIsBusy(true);
     setGameState('rolling');
     setCurrentSector(1);

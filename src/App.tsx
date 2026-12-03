@@ -13,7 +13,7 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { BottomNav, type ScreenId } from './components/BottomNav';
 import { JunkyardScreen } from './screens/JunkyardScreen';
 import { GarageScreen } from './screens/GarageScreen';
-import { trackAppOpened } from './utils/analytics';
+import { track, trackAppOpened } from './utils/analytics';
 import { useGameStore } from './game/store/GameStore';
 
 // Everything except the two screens a player lands on (Garage, Scrapyard) is split into its
@@ -38,6 +38,9 @@ function prefetchSecondaryScreens() {
     });
   }
 }
+
+/** StrictMode mounts effects twice in dev; one app_opened per page load. */
+let hasTrackedAppOpen = false;
 
 function App() {
   // Drives passive Scrap generation in the background; store stays a pure state container.
@@ -73,7 +76,10 @@ function App() {
   );
 
   useEffect(() => {
-    trackAppOpened();
+    if (!hasTrackedAppOpen) {
+      hasTrackedAppOpen = true;
+      trackAppOpened({ is_new_player: !useGameStore.getState().hasCompletedTutorial });
+    }
     const prefetchTimer = window.setTimeout(prefetchSecondaryScreens, 1500);
 
     const handleOpenLeaderboard = () => setActiveOverlay('leaderboard');
@@ -84,7 +90,13 @@ function App() {
     };
   }, []);
 
+  // which tab or overlay the player is looking at
+  useEffect(() => {
+    track('screen_viewed', { screen: activeOverlay ?? activeScreen });
+  }, [activeScreen, activeOverlay]);
+
   const handleTutorialComplete = () => {
+    track('tutorial_completed', { replay: forceTutorialOpen });
     completeTutorial();
     setForceTutorialOpen(false);
   };

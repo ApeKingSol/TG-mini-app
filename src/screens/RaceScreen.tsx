@@ -24,6 +24,7 @@ import { SmugglersRun } from './SmugglersRun';
 import { SyndicateHub } from './SyndicateHub';
 import { DrivingCar, type DriveEvent, type DriveMode } from '../components/DrivingCar';
 import type { CarStats } from '../game/types';
+import { track } from '../utils/analytics';
 
 type RaceView = 'hub' | 'auto-drag' | 'smugglers-run';
 type StreetsTab = 'lone-wolf' | 'syndicates';
@@ -523,6 +524,11 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
     forcedWinnerId?: string,
   ): boolean => {
     if (neon < bet || !spendNeon(bet, betLabel)) return false;
+    track('race_started', {
+      bet,
+      mode: forcedWinnerId ? 'pvp' : 'ai',
+      win_chance: Math.round(computeWinChancePercent(playerPower, rivalPowerValue)),
+    });
 
     setBetAmount(bet);
     setRivalCarImage(rivalImage);

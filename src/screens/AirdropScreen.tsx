@@ -10,6 +10,7 @@ import {
   type QuestDefinition,
   type QuestProgress,
 } from '../game/config/economy';
+import { track } from '../utils/analytics';
 
 interface AirdropScreenProps {
   onBack: () => void;
@@ -191,6 +192,7 @@ function QuestCard({ quest, isComplete, isClaimed, progressValue, onClaim }: Que
               body: '{}',
             });
             const data = await res.json();
+            track('channel_subscription_checked', { verified: Boolean(data.verified) });
             if (data.verified) {
                 verifyChannelSubscription();
             } else {

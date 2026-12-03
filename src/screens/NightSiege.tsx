@@ -25,6 +25,7 @@ import {
   type ConvoyStatus,
   type NightSiegeStatus,
 } from '../game/mock/siegeApi';
+import { track } from '../utils/analytics';
 
 /** How long a floating damage number stays in the DOM — must match .animate-float-up's own
  * duration in index.css, or the element either vanishes mid-animation or lingers invisible
@@ -222,6 +223,7 @@ export function NightSiege({ syndicateId, myRole, onDamageLogUpdate }: NightSieg
     setIsStartingRaid(true);
     try {
       const status = await startRaid(syndicateId);
+      track('siege_raid_started');
       applyStatus(status);
     } catch (err) {
       setStartRaidError(err instanceof Error ? err.message.toUpperCase() : 'START FAILED');
@@ -313,6 +315,7 @@ export function NightSiege({ syndicateId, myRole, onDamageLogUpdate }: NightSieg
     try {
       const result = await claimBossReward(syndicateId);
       creditBossKillReward(result.bossId, result.rewardNeon);
+      track('siege_reward_claimed');
       setBoss((prev) => (prev ? { ...prev, alreadyClaimed: true } : prev));
     } catch (err) {
       setClaimError(err instanceof Error ? err.message.toUpperCase() : 'CLAIM FAILED');

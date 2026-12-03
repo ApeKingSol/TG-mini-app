@@ -1,11 +1,11 @@
 import { motion } from 'framer-motion';
 import type { ReactElement } from 'react';
-import { CarFront, Cog, Flag, type LucideIcon } from 'lucide-react';
+import { Cog, Flag, Wrench, type LucideIcon } from 'lucide-react';
 
 export type ScreenId = 'junkyard' | 'garage' | 'race';
 
 /** Plain, instantly-readable icons from the app's one icon set (lucide): parts for the
- * Scrapyard, your car for the Garage, a race flag for The Streets. Same 24px size and stroke
+ * Scrapyard, a wrench for the Garage (where the car gets built up), a race flag for The Streets. Same 24px size and stroke
  * as every other icon in the app. The selected tab's icon gets a soft fill so the state reads
  * from the glyph itself, not only from its color. */
 interface NavIconProps {
@@ -26,7 +26,7 @@ function makeNavIcon(Glyph: LucideIcon) {
 }
 
 const ScrapyardIcon = makeNavIcon(Cog);
-const GarageIcon = makeNavIcon(CarFront);
+const GarageIcon = makeNavIcon(Wrench);
 const StreetsIcon = makeNavIcon(Flag);
 
 interface NavItem {

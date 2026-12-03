@@ -447,7 +447,9 @@ const CarInstallationZone = memo(function CarInstallationZone({
             src={getCarTier(carTier).image}
             alt={carName}
             mode={arrivedTier === carTier ? 'idle' : 'cruise'}
-            reverse={carEntryFrom === 'right' && arrivedTier !== carTier}
+            // came in from the right = travelling leftwards: wheels turn back and the braking
+            // nose-dive mirrors (it dips toward the left)
+            reverse={carEntryFrom === 'right'}
             event="brake"
             eventKey={arrivals}
           />

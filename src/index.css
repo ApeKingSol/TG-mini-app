@@ -370,6 +370,7 @@ body,
   position: relative;
   --wheel-dur: 0.5s;
   --wheel-state: paused;
+  --wheel-opacity: 0;
   --wheel-blur: 0px;
   --streak-o: 0;
   --streak-dur: 0.6s;
@@ -384,6 +385,7 @@ body,
 }
 .drive-car[data-mode='cruise'] {
   --wheel-state: running;
+  --wheel-opacity: 1;
   --wheel-dur: 0.55s;
   --streak-o: 0.35;
   --streak-dur: 0.7s;
@@ -393,6 +395,7 @@ body,
 .drive-car[data-mode='fast'],
 .drive-car[data-mode='boost'] {
   --wheel-state: running;
+  --wheel-opacity: 1;
   --wheel-dur: 0.24s;
   --wheel-blur: 0.6px;
   --streak-o: 0.75;
@@ -443,7 +446,12 @@ body,
   filter: blur(var(--wheel-blur));
   animation: drive-wheel var(--wheel-dur) linear infinite;
   animation-play-state: var(--wheel-state);
-  transition: filter 0.3s ease-out;
+  /* at rest the spinning copy fades out and the painted wheel underneath shows through, so a
+     parked car always has its wheels exactly as drawn, whatever angle the spin stopped at */
+  opacity: var(--wheel-opacity);
+  transition:
+    filter 0.3s ease-out,
+    opacity 0.25s ease-out;
 }
 .drive-car__wheel img {
   position: absolute;
@@ -510,6 +518,25 @@ body,
 .drive-car__event[data-event='brake'] {
   transform-origin: 75% var(--ground);
   animation: drive-brake 0.7s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+/* travelling leftwards (reversing in from the right): the dive mirrors — the left end dips */
+.drive-car[data-reverse='true'] .drive-car__event[data-event='brake'] {
+  transform-origin: 25% var(--ground);
+  animation-name: drive-brake-reverse;
+}
+@keyframes drive-brake-reverse {
+  0% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-1.8deg);
+  }
+  65% {
+    transform: rotate(0.4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 @keyframes drive-brake {
   0% {
