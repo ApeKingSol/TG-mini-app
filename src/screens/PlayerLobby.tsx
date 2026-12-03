@@ -54,9 +54,9 @@ export function PlayerLobby({
     <div className="rounded-xl border border-neon-cyan/30 bg-white/5 p-4 backdrop-blur-xl">
       <div className="flex items-center justify-center gap-1.5 text-neon-cyan">
         <Users className="h-3.5 w-3.5" strokeWidth={2} />
-        <p className="text-[10px] uppercase tracking-widest text-neutral-500">Your League</p>
+        <p className="text-[10px] uppercase tracking-wider text-neutral-500">Your League</p>
       </div>
-      <p className="text-center font-display text-xl font-bold uppercase tracking-wide text-neon-cyan drop-shadow-[0_0_10px_rgba(0,240,255,0.5)]">
+      <p className="text-center font-display text-xl font-bold uppercase tracking-wide text-neon-cyan">
         {league.name}
       </p>
       <p className="text-center text-[10px] text-neutral-600">
@@ -84,7 +84,7 @@ export function PlayerLobby({
       ) : (
         <>
           <div className="mt-4 rounded-lg border border-neutral-800 bg-black/20 p-3">
-            <p className="text-xs uppercase tracking-widest text-neutral-400">Host a Race</p>
+            <p className="text-xs text-neutral-400">Host a Race</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {betTiers.map((tier) => (
                 <button
@@ -118,7 +118,7 @@ export function PlayerLobby({
 
           <div className="mt-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs uppercase tracking-widest text-neutral-400">
+              <p className="text-xs text-neutral-400">
                 Open Challenges
               </p>
               <button type="button" onClick={onRefreshMatches} aria-label="Refresh challenges">
@@ -139,7 +139,7 @@ export function PlayerLobby({
                 </div>
               )}
               {!isFetching && loadError && openChallenges.length === 0 && (
-                <p className="py-6 text-center text-xs font-bold uppercase tracking-widest text-danger-red">
+                <p className="py-6 text-center text-xs font-medium text-danger-red">
                   {loadError}
                 </p>
               )}

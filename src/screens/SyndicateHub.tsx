@@ -93,7 +93,7 @@ export function SyndicateHub() {
     return (
       <div className="flex flex-col items-center gap-3 py-12">
         <Loader2 className="h-6 w-6 animate-spin text-amber" strokeWidth={2} />
-        <p className="text-xs uppercase tracking-wider text-neutral-600">
+        <p className="text-xs text-neutral-600">
           Checking Syndicate roster...
         </p>
       </div>

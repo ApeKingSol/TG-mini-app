@@ -127,193 +127,71 @@ body,
 }
 
 /* Angled, chamfered corners in place of border-radius — the two-corner-cut "HUD panel" shape
-   used for every major card. clip-path clips the border along with the box, so a plain
-   `border` still reads as a clean mitred edge on the cut corners in every engine this app
-   ships to (confirmed in WebKit, which is what Telegram's iOS/macOS clients embed). Two sizes
-   for the app's two panel scales; use whichever roughly matches the panel's padding. */
-.panel-cut {
-  clip-path: polygon(
-    14px 0%,
-    100% 0%,
-    100% calc(100% - 14px),
-    calc(100% - 14px) 100%,
-    0% 100%,
-    0% 14px
-  );
-}
-.panel-cut-sm {
-  clip-path: polygon(
-    8px 0%,
-    100% 0%,
-    100% calc(100% - 8px),
-    calc(100% - 8px) 100%,
-    0% 100%,
-    0% 8px
-  );
-}
-
-/* Floating glassmorphism dock: a heavily-blurred translucent pill detached from the screen
-   edges (positioned via left/right/bottom on the `nav` element itself, not here) rather than
-   a bolted-on full-width bar. backdrop-filter blurs whatever's showing through from the
-   atmospheric background behind it; the faint cyan border + soft drop shadow read as "high-
-   tech glass," not just a frosted rectangle. Doesn't clip the Garage FAB above it — that
-   button lives as a DOM sibling of this element, not a child, specifically so it can float
-   above this panel's rounded top edge unclipped (see BottomNav.tsx). */
-.nav-glass {
-  border-radius: 24px;
-  background: rgba(20, 20, 30, 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(0, 243, 255, 0.15);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-}
-
-/* Auto-Drag's "bumpy road" wobble — a car riding a rough surface, not a smooth float — applied
-   to a wrapper *around* the car <img> for the whole race. Sits on its own element, separate
-   from the img's `.car-boost` (below) and the outer lane's translateX progress-creep, so none
-   of the three ever fight over the same `transform` property at once. */
-@keyframes road-bump {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
+   used for every major card. clip-path alone cuts the corner but draws no border along the
+   cut, which left every chamfered card with a visibly chopped-off corner. The ::before/::after
+   below draw the missing diagonal edge: each is a zero-height box whose border-top inherits the
+   element's own border color, laid exactly on the clip diagonal and rotated into place, so the
+   cut reads as one continuous mitred frame. --cut is the chamfer size, --cut-bw the border
+   width the diagonal has to match (the pseudo-elements are positioned from the padding box, so
+   they're pulled back out by that width). Lives in the components layer so utilities like
+   `absolute`/`fixed` on a given panel still win over the `position: relative` set here. */
+@layer components {
+  .panel-cut,
+  .panel-cut-sm {
+    --cut: 14px;
+    --cut-bw: 1px;
+    position: relative;
+    clip-path: polygon(
+      var(--cut) 0%,
+      100% 0%,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0% 100%,
+      0% var(--cut)
+    );
   }
-  30% {
-    transform: translateY(-3px) rotate(-1.5deg);
+  .panel-cut-sm {
+    --cut: 8px;
   }
-  60% {
-    transform: translateY(1px) rotate(1deg);
+  .panel-cut.border-2,
+  .panel-cut-sm.border-2 {
+    --cut-bw: 2px;
   }
-}
-
-.animate-road-bump {
-  animation: road-bump 0.35s ease-in-out infinite;
-}
-
-/* NITRO! pulse — a brightness flash + drop-shadow glow + "wheelie" tilt, toggled via a plain
-   class (not a keyframe) so the existing `transition` on the img eases it in and back out over
-   ~0.3s on its own, without needing a second animation to manage. */
-.car-boost {
-  filter: brightness(1.6) drop-shadow(0 0 14px rgba(0, 240, 255, 0.85));
-  transform: translateY(-4px) rotate(-12deg);
-}
-
-/* The Active Race card's "at speed" backdrop: two layers of dashed streaks at different speeds
-   and angles for a cheap parallax feel, both pure CSS (no images, no extra DOM nodes — they're
-   pseudo-elements of whatever `.auto-drag-track` div sits behind the cars). Scrolls via
-   `background-position`, looping seamlessly because each keyframe travels exactly one repeat
-   tile's width. */
-.auto-drag-track {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  opacity: 0.7;
-}
-
-.auto-drag-track::before,
-.auto-drag-track::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-repeat: repeat;
-}
-
-.auto-drag-track::before {
-  background-image: repeating-linear-gradient(
-    100deg,
-    rgba(0, 240, 255, 0.09) 0px,
-    rgba(0, 240, 255, 0.09) 3px,
-    transparent 3px,
-    transparent 90px
-  );
-  animation: track-scroll-a 0.9s linear infinite;
-}
-
-.auto-drag-track::after {
-  background-image: repeating-linear-gradient(
-    100deg,
-    rgba(255, 46, 230, 0.06) 0px,
-    rgba(255, 46, 230, 0.06) 2px,
-    transparent 2px,
-    transparent 140px
-  );
-  animation: track-scroll-b 1.6s linear infinite;
-}
-
-@keyframes track-scroll-a {
-  from {
-    background-position-x: 0;
+  .panel-cut.border-0,
+  .panel-cut-sm.border-0 {
+    --cut-bw: 0px;
   }
-  to {
-    background-position-x: -90px;
+  .panel-cut::before,
+  .panel-cut::after,
+  .panel-cut-sm::before,
+  .panel-cut-sm::after {
+    content: '';
+    position: absolute;
+    width: calc(var(--cut) * 1.4143);
+    height: 0;
+    border-top-style: solid;
+    border-top-width: var(--cut-bw);
+    border-top-color: inherit;
+    transform-origin: 0 0;
+    pointer-events: none;
   }
-}
-
-@keyframes track-scroll-b {
-  from {
-    background-position-x: 0;
+  /* top-left cut: from (0, cut) up to (cut, 0) */
+  .panel-cut::before,
+  .panel-cut-sm::before {
+    left: calc(-1 * var(--cut-bw));
+    top: calc(var(--cut) - var(--cut-bw));
+    transform: rotate(-45deg);
   }
-  to {
-    background-position-x: -140px;
+  /* bottom-right cut: from (100%, 100% - cut) down to (100% - cut, 100%) */
+  .panel-cut::after,
+  .panel-cut-sm::after {
+    left: calc(100% + var(--cut-bw));
+    top: calc(100% + var(--cut-bw) - var(--cut));
+    transform: rotate(135deg);
   }
 }
 
 /* --- Smuggler's Run --------------------------------------------------------------------- */
-
-/* The convoy car's resting state — a gentle hover/idle drift so it never looks like a static
-   product shot. Runs everywhere except the 'rolling' state, which swaps it for
-   .animate-car-shake instead (both animate `transform`, so only one is ever active at once). */
-@keyframes car-idle-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-.animate-car-idle {
-  animation: car-idle-float 2.4s ease-in-out infinite;
-}
-
-/* A rapid, jittery vibration for the "outcome unknown, engine redlining" tension of the rolling
-   state — deliberately irregular (uneven translate/rotate steps) rather than a smooth sine wave,
-   so it reads as barely-under-control rather than a polished bounce. */
-@keyframes intense-shake {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  10% {
-    transform: translate(-2px, 1px) rotate(-1deg);
-  }
-  20% {
-    transform: translate(2px, -1px) rotate(1deg);
-  }
-  30% {
-    transform: translate(-3px, 0) rotate(-1.5deg);
-  }
-  40% {
-    transform: translate(3px, 1px) rotate(1.5deg);
-  }
-  50% {
-    transform: translate(-2px, -1px) rotate(-1deg);
-  }
-  60% {
-    transform: translate(2px, 1px) rotate(1deg);
-  }
-  70% {
-    transform: translate(-1px, 0) rotate(-0.5deg);
-  }
-  80% {
-    transform: translate(1px, 1px) rotate(0.5deg);
-  }
-  90% {
-    transform: translate(-1px, -1px) rotate(0deg);
-  }
-}
-.animate-car-shake {
-  animation: intense-shake 0.15s linear infinite;
-}
 
 /* The rolling-state panel's background — an alternating red/blue police-strobe wash. Uses
    `steps(1)` so each half snaps instantly (a strobe, not a smooth crossfade) rather than
@@ -477,26 +355,6 @@ body,
   animation: smuggler-stage-siren 0.7s steps(1) infinite;
 }
 
-/* The convoy car's grounding shadow — a squashed, heavily blurred glow directly under the tires
-   anchoring it to the road instead of floating. Same siren sync as the two above, just tinting
-   a solid color instead of a gradient/box-shadow. */
-@keyframes smuggler-shadow-siren {
-  0%,
-  49% {
-    background-color: rgba(255, 0, 60, 0.45);
-  }
-  50%,
-  99% {
-    background-color: rgba(0, 140, 255, 0.45);
-  }
-  100% {
-    background-color: rgba(255, 0, 60, 0.45);
-  }
-}
-.smuggler-shadow-siren {
-  animation: smuggler-shadow-siren 0.7s steps(1) infinite;
-}
-
 /* --- Night Siege ------------------------------------------------------------------------- */
 
 /* Each tap's damage number — spawns at the tap point, kicks up and slightly outward, then
@@ -519,47 +377,6 @@ body,
 }
 .animate-float-up {
   animation: float-up 0.8s ease-out forwards;
-}
-
-/* The boss's "just got hit" jolt — short, sharp, and considerably harder than a subtle wobble
-   (large translate + rotate swings), re-triggered on every tap by remounting the element via a
-   changing `key` in NightSiege.tsx rather than toggling a class, so rapid-fire taps each restart
-   the animation cleanly instead of the second tap landing mid-animation and being ignored. */
-@keyframes heavy-shake {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  10% {
-    transform: translate(-10px, 6px) rotate(-3deg);
-  }
-  20% {
-    transform: translate(9px, -7px) rotate(3deg);
-  }
-  30% {
-    transform: translate(-8px, 5px) rotate(-2.5deg);
-  }
-  40% {
-    transform: translate(8px, -6px) rotate(2.5deg);
-  }
-  50% {
-    transform: translate(-6px, 4px) rotate(-2deg);
-  }
-  60% {
-    transform: translate(6px, -4px) rotate(2deg);
-  }
-  70% {
-    transform: translate(-4px, 3px) rotate(-1deg);
-  }
-  80% {
-    transform: translate(4px, -2px) rotate(1deg);
-  }
-  90% {
-    transform: translate(-2px, 1px) rotate(-0.5deg);
-  }
-}
-.animate-heavy-shake {
-  animation: heavy-shake 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 /* A tap's impact spark — a small shard that snaps to full size almost instantly, glows hard,
@@ -630,5 +447,333 @@ body,
   }
   to {
     transform: translateX(-50%);
+  }
+}
+
+/* --- Driving cars (src/components/DrivingCar.tsx) ----------------------------------------
+   One motion system for every car in the game. A mode only changes these variables, so going
+   from idle to flat out changes how the same suspension moves instead of swapping in a
+   different animation. Everything animates transform/opacity only. */
+.drive-car {
+  position: relative;
+  --sway-dur: 2.8s;
+  --sway-y: 0.8px;
+  --sway-r: 0.15deg;
+  --streak-o: 0;
+  --streak-dur: 0.6s;
+  --puff-o: 0.45;
+  --puff-dur: 1.8s;
+  --puff-color: 150, 150, 160;
+  /* where the tyres meet the ground / where the tailpipe is, as a share of the sprite box —
+     the tier sprites are all drawn on the same 1024x572 canvas with wheels on this line */
+  --ground: 74%;
+  --pipe-x: 8%;
+  --pipe-y: 64%;
+}
+.drive-car[data-mode='parked'] {
+  --sway-y: 0px;
+  --sway-r: 0deg;
+  --puff-o: 0;
+}
+.drive-car[data-mode='cruise'] {
+  --sway-dur: 0.9s;
+  --sway-y: 1.2px;
+  --sway-r: 0.3deg;
+  --streak-o: 0.35;
+  --streak-dur: 0.7s;
+  --puff-o: 0.35;
+  --puff-dur: 1s;
+}
+.drive-car[data-mode='fast'],
+.drive-car[data-mode='boost'] {
+  --sway-dur: 0.46s;
+  --sway-y: 1.6px;
+  --sway-r: 0.45deg;
+  --streak-o: 0.75;
+  --streak-dur: 0.42s;
+  --puff-o: 0.3;
+  --puff-dur: 0.7s;
+}
+.drive-car[data-mode='boost'] {
+  --streak-o: 1;
+  --streak-dur: 0.3s;
+}
+.drive-car[data-mode='stalled'] {
+  --sway-y: 0px;
+  --sway-r: 0deg;
+  --puff-o: 0.7;
+  --puff-dur: 2.4s;
+  --puff-color: 40, 40, 44;
+}
+
+/* body: suspension — rises a touch, dips, settles; pivots near the rear axle */
+.drive-car__body {
+  transform-origin: 30% var(--ground);
+  animation: drive-sway var(--sway-dur) ease-in-out infinite;
+  transition: filter 0.5s ease-out;
+}
+.drive-car[data-mode='stalled'] .drive-car__body {
+  filter: grayscale(0.85) brightness(0.55);
+}
+@keyframes drive-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  32% {
+    transform: translateY(calc(var(--sway-y) * -1)) rotate(calc(var(--sway-r) * -1));
+  }
+  68% {
+    transform: translateY(calc(var(--sway-y) * 0.5)) rotate(var(--sway-r));
+  }
+}
+
+/* pitch: nitro surge — the car squats on its rear wheels and lunges forward */
+.drive-car__pitch {
+  position: relative;
+  transform-origin: 30% var(--ground);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.drive-car[data-mode='boost'] .drive-car__pitch {
+  transform: translateX(6%) rotate(-2.5deg);
+}
+
+/* yaw: one skid — the rear steps out, catches, settles */
+.drive-car__yaw.is-skidding {
+  transform-origin: 70% var(--ground);
+  animation: drive-skid 0.75s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+@keyframes drive-skid {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  18% {
+    transform: translateX(-5%) rotate(2.2deg);
+  }
+  42% {
+    transform: translateX(-2%) rotate(-1.2deg);
+  }
+  68% {
+    transform: translateX(-1%) rotate(0.5deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+/* hit: one impact — knocked back and up, the springs bring it home */
+.drive-car__hit.is-hit {
+  transform-origin: 50% var(--ground);
+  animation: drive-hit 0.42s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+/* --hit-dir: 1 knocks it right, -1 knocks it left (set from the tap side) */
+@keyframes drive-hit {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  16% {
+    transform: translate(calc(var(--hit-dir, 1) * 3.5%), -1.5%) rotate(calc(var(--hit-dir, 1) * 1.6deg));
+  }
+  44% {
+    transform: translate(calc(var(--hit-dir, 1) * -1%), 0.4%) rotate(calc(var(--hit-dir, 1) * -0.5deg));
+  }
+  72% {
+    transform: translate(calc(var(--hit-dir, 1) * 0.4%), 0) rotate(calc(var(--hit-dir, 1) * 0.15deg));
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+}
+
+/* ground shadow — contracts a little as the body lifts */
+.drive-car__shadow {
+  position: absolute;
+  left: 10%;
+  right: 8%;
+  top: calc(var(--ground) - 5%);
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0) 70%);
+  animation: drive-shadow var(--sway-dur) ease-in-out infinite;
+}
+@keyframes drive-shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  32% {
+    transform: scaleX(0.97);
+    opacity: 0.85;
+  }
+}
+
+/* speed streaks — thin air lines peeling off behind the car */
+.drive-car__streaks {
+  position: absolute;
+  right: 78%;
+  width: 70%;
+  top: 22%;
+  bottom: 30%;
+  opacity: var(--streak-o);
+  transition: opacity 0.35s ease-out;
+  pointer-events: none;
+}
+.drive-car__streaks i {
+  position: absolute;
+  right: 0;
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(to left, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  transform-origin: right center;
+  animation: drive-streak var(--streak-dur) linear infinite;
+}
+.drive-car__streaks i:nth-child(1) { top: 8%; animation-delay: calc(var(--streak-dur) * -0.1); }
+.drive-car__streaks i:nth-child(2) { top: 30%; width: 70%; animation-delay: calc(var(--streak-dur) * -0.55); }
+.drive-car__streaks i:nth-child(3) { top: 52%; animation-delay: calc(var(--streak-dur) * -0.3); }
+.drive-car__streaks i:nth-child(4) { top: 72%; width: 55%; animation-delay: calc(var(--streak-dur) * -0.8); }
+.drive-car__streaks i:nth-child(5) { top: 92%; width: 85%; animation-delay: calc(var(--streak-dur) * -0.45); }
+@keyframes drive-streak {
+  0% {
+    transform: translateX(10%) scaleX(0.3);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-90%) scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* exhaust — puffs leave the pipe, drift back and up, spread and fade */
+.drive-car__exhaust {
+  position: absolute;
+  left: var(--pipe-x);
+  top: var(--pipe-y);
+  width: 0;
+  height: 0;
+  opacity: var(--puff-o);
+  transition: opacity 0.4s ease-out;
+  pointer-events: none;
+}
+.drive-car__exhaust i {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--puff-color), 0.8), rgba(var(--puff-color), 0) 70%);
+  animation: drive-puff var(--puff-dur) ease-out infinite;
+}
+.drive-car__exhaust i:nth-child(2) { animation-delay: calc(var(--puff-dur) * -0.33); }
+.drive-car__exhaust i:nth-child(3) { animation-delay: calc(var(--puff-dur) * -0.66); }
+@keyframes drive-puff {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-28px, -10px) scale(2.6);
+    opacity: 0;
+  }
+}
+
+/* nitro flame — only exists while boosting */
+.drive-car__flame {
+  position: absolute;
+  right: calc(100% - var(--pipe-x));
+  top: var(--pipe-y);
+  width: 26%;
+  height: 7%;
+  margin-top: -3.5%;
+  border-radius: 50% 0 0 50%;
+  background: linear-gradient(to left, #e9fdff 0%, #00f0ff 30%, rgba(0, 120, 255, 0.5) 70%, rgba(0, 120, 255, 0) 100%);
+  transform-origin: right center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform 0.25s ease-out,
+    opacity 0.25s ease-out;
+  pointer-events: none;
+}
+.drive-car[data-mode='boost'] .drive-car__flame {
+  opacity: 1;
+  transform: scaleX(1);
+  animation: drive-flame 0.09s steps(2) infinite alternate;
+}
+@keyframes drive-flame {
+  from {
+    transform: scaleX(0.78);
+  }
+  to {
+    transform: scaleX(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive-car *,
+  .drive-car *::before,
+  .drive-car *::after {
+    animation: none !important;
+  }
+}
+
+/* --- Drag strip lane (RaceScreen DragLane) --------------------------------------------------
+   Asphalt with a hairline edge, a white start line on the left, a checkered finish on the
+   right, and a dashed centre line that rushes past while the race runs. The car itself is a
+   DrivingCar positioned on top; this is only the road. */
+.drag-lane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, 0.5) 0 2px, transparent 2px) 12px 0 / 100% 100% no-repeat,
+    linear-gradient(180deg, #15161b 0%, #101115 55%, #0c0d10 100%);
+}
+/* lane centre dashes — sit low, where the tyres are */
+.drag-lane::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22%;
+  height: 2px;
+  background: repeating-linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.16) 0 20px,
+    transparent 20px 44px
+  );
+  background-size: 44px 2px;
+}
+.drag-lane[data-running='true']::before {
+  animation: drag-lane-dash 0.22s linear infinite;
+}
+@keyframes drag-lane-dash {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: -44px;
+  }
+}
+/* checkered finish */
+.drag-lane::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 6px;
+  width: 10px;
+  opacity: 0.75;
+  background: repeating-conic-gradient(#e7e7ea 0 25%, #18191d 0 50%) 0 0 / 10px 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-lane[data-running='true']::before {
+    animation: none;
   }
 }

@@ -113,14 +113,18 @@ function App() {
              DOM order or sibling filters. */}
           <AirdropEntryButton onClick={() => setActiveOverlay('airdrop')} />
           <ProfileAvatarButton photoUrl={userPhotoUrl} onClick={() => setActiveOverlay('profile')} />
-          <h1 className="font-display text-2xl font-bold tracking-wide text-neon-cyan">
-            Cyber-Garage
-          </h1>
-          {userFirstName && (
-            <p className="mt-1 font-mono text-xs text-neutral-500">
-              &gt; Welcome, {userFirstName}_
-            </p>
-          )}
+          {/* Title block is exactly as tall as the two 44px corner buttons and centered in
+             that band, so the wordmark and both buttons share one optical center line. */}
+          <div className="flex min-h-11 flex-col items-center justify-center">
+            <h1 className="font-display text-2xl font-bold leading-none tracking-wide text-neon-cyan">
+              Cyber-Garage
+            </h1>
+            {userFirstName && (
+              <p className="mt-1.5 font-mono text-xs leading-none text-neutral-500">
+                &gt; {userFirstName}_
+              </p>
+            )}
+          </div>
         </header>
 
         <ReferralsEntryButton onClick={() => setActiveOverlay('referrals')} />

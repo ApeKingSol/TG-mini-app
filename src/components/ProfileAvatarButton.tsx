@@ -23,7 +23,7 @@ export function ProfileAvatarButton({ photoUrl, onClick }: ProfileAvatarButtonPr
       type="button"
       onClick={onClick}
       aria-label="Player Profile"
-      className="panel-cut-sm absolute right-0 top-0 z-[1001] flex h-9 w-9 items-center justify-center overflow-hidden border border-neon-cyan/50 bg-neon-cyan/10 text-neon-cyan"
+      className="panel-cut-sm absolute right-0 top-0 z-[1001] flex h-11 w-12 items-center justify-center transition-colors active:bg-neon-cyan/20 overflow-hidden border border-neon-cyan/50 bg-neon-cyan/10 text-neon-cyan"
     >
       {showPhoto ? (
         <img

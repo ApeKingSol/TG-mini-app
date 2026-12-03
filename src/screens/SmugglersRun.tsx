@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Check, Coins, ShieldCheck, Siren, Skull, TriangleAlert, X } from 'lucide-react';
+import { DrivingCar, type DriveMode } from '../components/DrivingCar';
 import { useGameStore } from '../game/store/GameStore';
 import { SMUGGLERS_RUN, type SmugglersRunSector } from '../game/config/economy';
 import { getCarTier } from '../game/config/carTiers';
@@ -219,7 +220,7 @@ interface CarStageProps {
  *   3. The car itself — significantly larger now (`w-64`) so it reads as the hero of the scene,
  *      plus its grounding shadow, both absolutely centered above the vignette via z-index.
  * The car image renders at full, solid opacity — no mix-blend-mode — so it never washes out.
- * Rolling swaps the idle float for a hard vibration and floors the track to 3s; a bust
+ * Rolling puts the car flat out (DrivingCar 'fast') and floors the track to 3s; a bust
  * desaturates/dims both the car and the track (as two independent filters, so they don't
  * compound into an over-darkened mess) and halts the scroll mid-frame. */
 function CarStage({ carImage, gameState }: CarStageProps) {
@@ -235,13 +236,9 @@ function CarStage({ carImage, gameState }: CarStageProps) {
       ? 'shadow-[inset_0_0_28px_rgba(57,255,20,0.35)]'
       : '';
 
-  const tireShadowClass = isRolling
-    ? 'smuggler-shadow-siren'
-    : isBusted
-      ? 'bg-neutral-500/20'
-      : isCashedOut
-        ? 'bg-toxic-green/40'
-        : 'bg-neon-cyan/35';
+  // The tunnel always scrolls, so the car is always moving: an easy cruise between sectors,
+  // flat out while a sector resolves, dead on the road (smoking) once busted.
+  const driveMode: DriveMode = isRolling ? 'fast' : isBusted ? 'stalled' : 'cruise';
 
   return (
     <div className={`relative h-48 overflow-hidden rounded-xl border border-white/5 ${stageSirenClass}`}>
@@ -261,18 +258,9 @@ function CarStage({ carImage, gameState }: CarStageProps) {
        * where the loop currently is. */}
       <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,_transparent_0%,_rgba(0,0,0,0.9)_75%)]" />
 
-      {/* Layer 3 — car + grounding shadow, both above the vignette. */}
-      <div
-        className={`absolute bottom-2 left-1/2 z-20 h-4 w-36 -translate-x-1/2 rounded-full blur-lg ${tireShadowClass}`}
-      />
-      <div className="absolute bottom-2 left-1/2 z-20 -translate-x-1/2">
-        <img
-          src={carImage}
-          alt="Your convoy car"
-          className={`w-64 object-contain drop-shadow-[0_16px_14px_rgba(0,0,0,0.7)] transition-[filter] duration-500 ${
-            isRolling ? 'animate-car-shake' : 'animate-car-idle'
-          } ${isBusted ? 'grayscale brightness-50' : ''}`}
-        />
+      {/* Layer 3 — the car, above the vignette, driving in whatever mode the run is in. */}
+      <div className="absolute bottom-0 left-1/2 z-20 w-64 -translate-x-1/2">
+        <DrivingCar src={carImage} alt="Your convoy car" mode={driveMode} />
       </div>
     </div>
   );
@@ -362,13 +350,13 @@ interface IdleScreenProps {
 function IdleScreen({ canAffordFee, onStartEngine }: IdleScreenProps) {
   return (
     <div className="rounded-2xl border border-danger-red/30 bg-white/5 p-5 text-center backdrop-blur-xl">
-      <p className="text-xs uppercase tracking-widest text-neutral-400">
-        4 Sectors between you and the drop-off. Every sector cleared is a choice: bank it, or push
+      <p className="text-xs text-neutral-400">
+        4 sectors between you and the drop-off. Every sector cleared is a choice: bank it, or push
         deeper for worse odds and a bigger cut.
       </p>
 
       <div className="mt-4 rounded-lg border border-neutral-800 bg-black/20 py-3">
-        <p className="text-[10px] uppercase tracking-widest text-neutral-500">Entry Fee</p>
+        <p className="text-[10px] uppercase tracking-wider text-neutral-500">Entry Fee</p>
         <p className="font-display text-2xl font-bold tabular-nums text-neon-magenta">
           {SMUGGLERS_RUN.ENTRY_FEE_NEON.toLocaleString()} NEON
         </p>
@@ -380,7 +368,7 @@ function IdleScreen({ canAffordFee, onStartEngine }: IdleScreenProps) {
         disabled={!canAffordFee}
         whileHover={canAffordFee ? { scale: 1.03 } : undefined}
         whileTap={canAffordFee ? { scale: 0.97 } : undefined}
-        className="mt-4 w-full rounded-lg border border-danger-red/60 bg-danger-red/10 py-3.5 font-display text-sm font-bold uppercase tracking-widest text-danger-red shadow-[0_0_20px_rgba(255,0,60,0.25)] transition-colors disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-transparent disabled:text-neutral-600 disabled:shadow-none"
+        className="mt-4 w-full rounded-lg border border-danger-red/60 bg-danger-red/10 py-3.5 font-display text-sm font-bold uppercase tracking-wider text-danger-red shadow-[0_0_20px_rgba(255,0,60,0.25)] transition-colors disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-transparent disabled:text-neutral-600 disabled:shadow-none"
       >
         Start Engine
       </motion.button>
@@ -403,14 +391,11 @@ interface RollingScreenProps {
 function RollingScreen({ sector, chance }: RollingScreenProps) {
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 rounded-2xl border-2 p-6 backdrop-blur-xl animate-siren-flash">
-      <Siren
-        className="h-16 w-16 animate-car-shake text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.85)]"
-        strokeWidth={1.75}
-      />
-      <p className="animate-text-glitch font-mono text-base font-bold uppercase tracking-widest text-white">
+      <Siren className="h-14 w-14 text-white" strokeWidth={1.5} />
+      <p className="animate-text-glitch font-mono text-base font-bold uppercase tracking-wider text-white">
         {'>> Evading Corp-Sec Scanners... <<'}
       </p>
-      <p className="text-xs uppercase tracking-widest text-neutral-300">
+      <p className="text-xs text-neutral-300">
         Sector {sector} · {Math.round(chance * 100)}% Clear Chance
       </p>
     </div>
@@ -443,14 +428,14 @@ function DecisionScreen({
     <div className="rounded-2xl border border-toxic-green/30 bg-white/5 p-5 backdrop-blur-xl">
       <div className="flex items-center justify-center gap-1.5 text-toxic-green">
         <ShieldCheck className="h-4 w-4" strokeWidth={2} />
-        <p className="text-[10px] uppercase tracking-widest text-neutral-500">
+        <p className="text-[10px] uppercase tracking-wider text-neutral-500">
           Sector {currentSector} Clear
         </p>
       </div>
-      <p className="text-center font-display text-4xl font-black tabular-nums text-toxic-green drop-shadow-[0_0_16px_rgba(57,255,20,0.6)]">
+      <p className="text-center font-display text-4xl font-bold tabular-nums text-toxic-green">
         {currentLoot.toLocaleString()} NEON
       </p>
-      <p className="text-center text-[10px] uppercase tracking-widest text-neutral-600">
+      <p className="text-center text-[10px] uppercase tracking-wider text-neutral-600">
         Current Haul
       </p>
 
@@ -463,16 +448,16 @@ function DecisionScreen({
           whileTap={!isBusy ? { scale: 0.98 } : undefined}
           className="animate-safe-pulse flex flex-col items-center gap-0.5 rounded-xl border-2 border-toxic-green bg-toxic-green/10 py-4 transition-opacity disabled:opacity-50"
         >
-          <span className="font-display text-base font-black uppercase tracking-widest text-toxic-green">
+          <span className="font-display text-base font-bold uppercase tracking-wider text-toxic-green">
             Cash Out
           </span>
-          <span className="text-[10px] uppercase tracking-widest text-toxic-green/70">
+          <span className="text-[10px] uppercase tracking-wider text-toxic-green/70">
             Safe · Bank {currentLoot.toLocaleString()} NEON
           </span>
         </motion.button>
 
         {isFinalSector || !nextSector ? (
-          <p className="text-center text-[10px] uppercase tracking-widest text-neutral-600">
+          <p className="text-center text-[10px] uppercase tracking-wider text-neutral-600">
             Final sector cleared — no further sectors to push into.
           </p>
         ) : (
@@ -484,11 +469,11 @@ function DecisionScreen({
             whileTap={!isBusy ? { scale: 0.98 } : undefined}
             className="animate-danger-pulse flex flex-col items-center gap-0.5 rounded-xl border-2 border-danger-red bg-danger-red/10 py-4 transition-opacity disabled:opacity-50"
           >
-            <span className="animate-text-glitch flex items-center gap-1.5 font-display text-base font-black uppercase tracking-widest text-danger-red drop-shadow-[0_0_10px_rgba(255,0,60,0.9)]">
+            <span className="animate-text-glitch flex items-center gap-1.5 font-display text-base font-bold uppercase tracking-wider text-danger-red">
               <TriangleAlert className="h-4 w-4" strokeWidth={2.5} />
               Push to Sector {currentSector + 1}
             </span>
-            <span className="text-[10px] uppercase tracking-widest text-danger-red/70">
+            <span className="text-[10px] uppercase tracking-wider text-danger-red/70">
               High Risk · {Math.round(nextSector.successChance * 100)}% Clear · ×
               {nextSector.rewardMultiplier} Reward
             </span>
@@ -517,14 +502,14 @@ function BustedScreen({ onBackToHub, onRunItBack }: BustedScreenProps) {
         strokeWidth={1.5}
       />
       <div>
-        <p className="animate-text-glitch font-display text-3xl font-black uppercase leading-tight tracking-widest text-danger-red drop-shadow-[0_0_28px_rgba(255,0,60,0.85)]">
+        <p className="animate-text-glitch font-display text-3xl font-bold uppercase leading-tight tracking-wider text-danger-red">
           System Lockdown
         </p>
         <p className="mt-1 font-mono text-sm uppercase tracking-[0.3em] text-danger-red/80">
           // Cargo Seized //
         </p>
       </div>
-      <p className="text-xs uppercase tracking-widest text-neutral-600">
+      <p className="text-xs text-neutral-600">
         Entry fee forfeited — the run is over.
       </p>
 
@@ -568,10 +553,10 @@ function CashedOutScreen({ payout, onBackToHub, onRunItBack }: CashedOutScreenPr
         className="h-14 w-14 text-toxic-green drop-shadow-[0_0_20px_rgba(57,255,20,0.75)]"
         strokeWidth={1.5}
       />
-      <p className="font-display text-2xl font-black uppercase tracking-widest text-toxic-green drop-shadow-[0_0_24px_rgba(57,255,20,0.75)]">
+      <p className="font-display text-2xl font-bold uppercase tracking-wider text-toxic-green">
         Transfer Complete
       </p>
-      <p className="font-display text-4xl font-black tabular-nums text-toxic-green">
+      <p className="font-display text-4xl font-bold tabular-nums text-toxic-green">
         +{payout.toLocaleString()} NEON
       </p>
 

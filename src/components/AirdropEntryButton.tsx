@@ -29,10 +29,10 @@ export function AirdropEntryButton({ onClick }: AirdropEntryButtonProps) {
       type="button"
       onClick={onClick}
       aria-label="Airdrop & Quests"
-      className="panel-cut-sm absolute left-0 top-0 z-[1001] flex w-12 flex-col items-center gap-0.5 border border-neon-magenta/50 bg-neon-magenta/10 py-1.5 text-neon-magenta"
+      className="panel-cut-sm absolute left-0 top-0 z-[1001] flex h-11 w-12 flex-col items-center justify-center gap-1 border border-neon-magenta/50 bg-neon-magenta/10 text-neon-magenta transition-colors active:bg-neon-magenta/20"
     >
       <Rocket className="h-4 w-4" strokeWidth={1.75} />
-      <span className="font-mono text-[7px] font-bold uppercase tracking-wider leading-none">
+      <span className="font-mono text-[8px] font-semibold uppercase leading-none tracking-wide">
         Airdrop
       </span>
     </button>

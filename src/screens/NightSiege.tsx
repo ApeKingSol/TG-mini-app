@@ -16,6 +16,7 @@ import {
   type SyndicateRole,
 } from '../game/config/economy';
 import { useGameStore } from '../game/store/GameStore';
+import { DrivingCar, type DriveMode } from '../components/DrivingCar';
 import {
   claimBossReward,
   fetchNightSiegeStatus,
@@ -58,10 +59,8 @@ interface Spark {
   rotation: number;
 }
 
-/** The heavy-shake's pivot, as a percentage within the boss image's own bounding box — placed on
- * the opposite side from wherever the player just tapped (see handleBossTap) so the tapped zone
- * itself is the part furthest from the pivot and therefore the part that visibly swings the most,
- * instead of every tap kicking the same fixed part of the truck regardless of where it landed. */
+/** Derived from where the player tapped (see handleBossTap): x sits on the opposite side from the
+ * tap, so `x >= 50` means the tap landed on the convoy's left and the recoil pushes it right. */
 interface HitOrigin {
   x: number;
   y: number;
@@ -331,7 +330,7 @@ export function NightSiege({ syndicateId, myRole, onDamageLogUpdate }: NightSieg
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-center font-display text-sm font-bold uppercase tracking-widest text-danger-red">
+      <p className="text-center font-display text-sm font-bold uppercase tracking-wider text-danger-red">
         Night Siege
       </p>
 
@@ -405,7 +404,7 @@ function ConvoyHpBar({ hpPercent, boss, msUntilExpiry }: ConvoyHpBarProps) {
 
   return (
     <div className="rounded-2xl border border-danger-red/30 bg-black/40 p-4 backdrop-blur-xl">
-      <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-neutral-500">
+      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-neutral-500">
         <span className="flex items-center gap-1.5">
           <ShieldAlert className="h-3.5 w-3.5 text-danger-red" strokeWidth={2} />
           Corporate Convoy — World Boss
@@ -431,7 +430,7 @@ function ConvoyHpBar({ hpPercent, boss, msUntilExpiry }: ConvoyHpBarProps) {
       </p>
 
       {!isDefeated && (
-        <p className="mt-1 flex items-center justify-center gap-1 text-[10px] uppercase tracking-widest text-neutral-600">
+        <p className="mt-1 flex items-center justify-center gap-1 text-[10px] uppercase tracking-wider text-neutral-600">
           <Hourglass className="h-2.5 w-2.5" strokeWidth={2} />
           Convoy escapes in {formatCountdown(msUntilExpiry)}
         </p>
@@ -447,7 +446,7 @@ function LoadingPanel() {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-800 bg-black/40 py-10">
       <Loader2 className="h-6 w-6 animate-spin text-danger-red" strokeWidth={2} />
-      <p className="text-xs uppercase tracking-widest text-neutral-600">Scanning for hostiles...</p>
+      <p className="text-xs text-neutral-600">Scanning for hostiles...</p>
     </div>
   );
 }
@@ -473,12 +472,12 @@ function NoActiveRaidPanel({
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-800 bg-black/40 p-6 text-center">
       <ShieldOff className="h-10 w-10 text-neutral-600" strokeWidth={1.5} />
-      <p className="font-display text-sm font-bold uppercase tracking-widest text-neutral-400">
+      <p className="font-display text-sm font-bold uppercase tracking-wider text-neutral-400">
         No Active Raid
       </p>
 
       {loadError && (
-        <p className="text-xs font-bold uppercase tracking-widest text-danger-red">{loadError}</p>
+        <p className="text-xs font-medium text-danger-red">{loadError}</p>
       )}
 
       {canStartRaid ? (
@@ -487,7 +486,7 @@ function NoActiveRaidPanel({
             Rally the Syndicate — start a raid on the next Corporate Convoy.
           </p>
           {startRaidError && startRaidError !== loadError && (
-            <p className="text-xs font-bold uppercase tracking-widest text-danger-red">
+            <p className="text-xs font-medium text-danger-red">
               {startRaidError}
             </p>
           )}
@@ -497,7 +496,7 @@ function NoActiveRaidPanel({
             disabled={isStartingRaid}
             whileHover={!isStartingRaid ? { scale: 1.02 } : undefined}
             whileTap={!isStartingRaid ? { scale: 0.97 } : undefined}
-            className="mt-1 w-full rounded-xl border-2 border-danger-red bg-danger-red/15 py-3 font-display text-sm font-black uppercase tracking-widest text-danger-red shadow-[0_0_20px_rgba(255,0,60,0.3)] transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-1 w-full rounded-xl border-2 border-danger-red bg-danger-red/15 py-3 font-display text-sm font-bold uppercase tracking-wider text-danger-red shadow-[0_0_20px_rgba(255,0,60,0.3)] transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isStartingRaid ? 'Starting...' : 'Start Raid'}
           </motion.button>
@@ -554,7 +553,7 @@ function BossDefeatedPanel({
         className="h-10 w-10 text-toxic-green drop-shadow-[0_0_16px_rgba(57,255,20,0.6)]"
         strokeWidth={1.5}
       />
-      <p className="font-display text-lg font-black uppercase tracking-widest text-toxic-green drop-shadow-[0_0_16px_rgba(57,255,20,0.5)]">
+      <p className="font-display text-lg font-bold uppercase tracking-wider text-toxic-green">
         Convoy Defeated!
       </p>
       <p className="text-xs text-toxic-green/80">
@@ -562,7 +561,7 @@ function BossDefeatedPanel({
       </p>
 
       {claimError && (
-        <p className="text-xs font-bold uppercase tracking-widest text-danger-red">{claimError}</p>
+        <p className="text-xs font-medium text-danger-red">{claimError}</p>
       )}
 
       <motion.button
@@ -571,7 +570,7 @@ function BossDefeatedPanel({
         disabled={alreadyClaimed || isClaiming}
         whileHover={!alreadyClaimed && !isClaiming ? { scale: 1.02 } : undefined}
         whileTap={!alreadyClaimed && !isClaiming ? { scale: 0.97 } : undefined}
-        className={`w-full rounded-lg border-2 py-3 font-display text-sm font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
+        className={`w-full rounded-lg border-2 py-3 font-display text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
           alreadyClaimed
             ? 'border-toxic-green/40 bg-toxic-green/5 text-toxic-green/70'
             : 'border-toxic-green bg-toxic-green/15 text-toxic-green shadow-[0_0_16px_rgba(57,255,20,0.35)]'
@@ -587,7 +586,7 @@ function BossDefeatedPanel({
       {canStartRaid ? (
         <>
           {startRaidError && (
-            <p className="text-xs font-bold uppercase tracking-widest text-danger-red">
+            <p className="text-xs font-medium text-danger-red">
               {startRaidError}
             </p>
           )}
@@ -595,13 +594,13 @@ function BossDefeatedPanel({
             type="button"
             onClick={onStartRaid}
             disabled={isStartingRaid}
-            className="text-[10px] uppercase tracking-widest text-neutral-500 underline decoration-dotted underline-offset-2 disabled:opacity-50"
+            className="text-[10px] uppercase tracking-wider text-neutral-500 underline decoration-dotted underline-offset-2 disabled:opacity-50"
           >
             {isStartingRaid ? 'Starting...' : 'Start Next Raid'}
           </button>
         </>
       ) : (
-        <p className="text-[10px] uppercase tracking-widest text-neutral-600">
+        <p className="text-[10px] uppercase tracking-wider text-neutral-600">
           A Leader or Co-Leader can start the next raid.
         </p>
       )}
@@ -612,7 +611,13 @@ function BossDefeatedPanel({
 interface BossPortraitProps {
   failed: boolean;
   onError: () => void;
-  className: string;
+  /** Bumped on every landed tap — replays the convoy's impact recoil. */
+  hitKey?: number;
+  /** 1 pushes the convoy right (tap landed on its left side), -1 pushes it left. */
+  hitDirection?: 1 | -1;
+  /** 'fast' while it's being chased in the raid, 'idle' on the pre-raid briefing. */
+  mode?: DriveMode;
+  className?: string;
 }
 
 /** The Corporate Convoy's portrait — a real cutout (transparent background baked into the
@@ -620,21 +625,31 @@ interface BossPortraitProps {
  * against the dark UI instead of washing out. Falls back to a plain Truck icon if
  * /boss-convoy.webp hasn't been supplied yet, so the raid never shows a broken-image icon in
  * the meantime. */
-function BossPortrait({ failed, onError, className }: BossPortraitProps) {
+function BossPortrait({
+  failed,
+  onError,
+  hitKey = 0,
+  hitDirection = 1,
+  mode = 'fast',
+  className = 'w-[22rem] max-w-[92vw]',
+}: BossPortraitProps) {
   if (failed) {
     return (
-      <div className={`flex items-center justify-center ${className}`}>
+      <div className="flex h-56 items-center justify-center">
         <Truck className="h-24 w-24 text-danger-red/70" strokeWidth={1.1} />
       </div>
     );
   }
 
   return (
-    <img
+    <DrivingCar
       src="/boss-convoy.webp"
       alt="Corporate Convoy"
-      onError={onError}
-      className={`object-contain ${className}`}
+      mode={mode}
+      hitKey={hitKey}
+      onImageError={onError}
+      className={className}
+      style={{ '--ground': '87%', '--pipe-y': '70%', '--hit-dir': hitDirection } as CSSProperties}
     />
   );
 }
@@ -669,7 +684,8 @@ function AttackIdlePanel({
         <BossPortrait
           failed={bossImageFailed}
           onError={onBossImageError}
-          className="mx-auto h-40 w-auto drop-shadow-[0_0_30px_rgba(255,0,60,0.35)]"
+          mode="idle"
+          className="mx-auto w-72 max-w-full"
         />
       </div>
 
@@ -681,7 +697,7 @@ function AttackIdlePanel({
       </p>
 
       {attackError && (
-        <p className="text-center text-xs font-bold uppercase tracking-widest text-danger-red">
+        <p className="text-center text-xs font-medium text-danger-red">
           {attackError}
         </p>
       )}
@@ -692,7 +708,7 @@ function AttackIdlePanel({
         disabled={!canAttack}
         whileHover={canAttack ? { scale: 1.02 } : undefined}
         whileTap={canAttack ? { scale: 0.97 } : undefined}
-        className={`flex items-center justify-center gap-2 rounded-xl border-2 py-4 font-display text-base font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
+        className={`flex items-center justify-center gap-2 rounded-xl border-2 py-4 font-display text-base font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
           canAttack
             ? 'border-danger-red bg-danger-red/15 text-danger-red shadow-[0_0_28px_rgba(255,0,60,0.35)]'
             : 'border-neutral-700 bg-black/20 text-neutral-500'
@@ -752,9 +768,9 @@ function TappingScreen({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between rounded-xl border border-danger-red/30 bg-black/50 p-3">
-        <span className="text-[10px] uppercase tracking-widest text-neutral-500">Time Left</span>
+        <span className="text-[10px] uppercase tracking-wider text-neutral-500">Time Left</span>
         <span
-          className={`font-display text-2xl font-black tabular-nums ${
+          className={`font-display text-2xl font-bold tabular-nums ${
             isUrgent ? 'animate-pulse text-danger-red' : 'text-neutral-100'
           }`}
         >
@@ -763,8 +779,8 @@ function TappingScreen({
       </div>
 
       <div className="rounded-xl border border-amber/40 bg-black/40 p-3 text-center">
-        <p className="text-[10px] uppercase tracking-widest text-neutral-500">Session Damage</p>
-        <p className="font-display text-3xl font-black tabular-nums text-amber drop-shadow-[0_0_12px_rgba(255,149,0,0.55)]">
+        <p className="text-[10px] uppercase tracking-wider text-neutral-500">Session Damage</p>
+        <p className="font-display text-3xl font-bold tabular-nums text-amber">
           {sessionDamage.toLocaleString()}
         </p>
       </div>
@@ -791,21 +807,18 @@ function TappingScreen({
         {/* Layer 2 — the boss truck + its on-hit red glow (no ambient/looping effects here —
          * this only ever fires in direct response to a tap). */}
         <div className="relative z-10 flex h-full w-full items-center justify-center">
-          <div
-            key={hitCount}
-            ref={bossWrapperRef}
-            className={`relative ${hitCount > 0 ? 'animate-heavy-shake' : ''}`}
-            style={{ transformOrigin: `${hitOrigin.x}% ${hitOrigin.y}%` }}
-          >
+          <div ref={bossWrapperRef} className="relative">
             <div
-              className={`pointer-events-none absolute inset-0 -z-10 scale-150 rounded-full bg-[radial-gradient(ellipse_60%_60%_at_50%_50%,rgba(255,0,60,0.7),transparent_70%)] opacity-0 ${
+              key={hitCount}
+              className={`pointer-events-none absolute inset-0 -z-10 scale-125 rounded-full bg-[radial-gradient(ellipse_60%_55%_at_50%_55%,rgba(255,0,60,0.55),transparent_70%)] opacity-0 ${
                 hitCount > 0 ? 'animate-hit-glow' : ''
               }`}
             />
             <BossPortrait
               failed={bossImageFailed}
               onError={onBossImageError}
-              className="h-56 w-auto drop-shadow-[0_0_40px_rgba(255,0,60,0.55)]"
+              hitKey={hitCount}
+              hitDirection={hitOrigin.x >= 50 ? 1 : -1}
             />
           </div>
         </div>
@@ -814,7 +827,7 @@ function TappingScreen({
         {floatingNumbers.map((entry) => (
           <span
             key={entry.id}
-            className="animate-float-up pointer-events-none absolute z-20 font-display text-2xl font-black text-danger-red drop-shadow-[0_0_10px_rgba(255,0,60,0.85)]"
+            className="animate-float-up pointer-events-none absolute z-20 font-display text-2xl font-bold text-danger-red"
             style={{ left: `${entry.x}px`, top: `${entry.y}px` }}
           >
             -{entry.damage}
@@ -835,7 +848,7 @@ function TappingScreen({
         ))}
 
         {!isSubmitting && (
-          <p className="pointer-events-none absolute bottom-4 z-20 text-[10px] uppercase tracking-widest text-neutral-400">
+          <p className="pointer-events-none absolute bottom-4 z-20 text-[10px] uppercase tracking-wider text-neutral-400">
             Tap the Convoy — Deal Damage
           </p>
         )}
@@ -850,7 +863,7 @@ function TappingScreen({
             className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/80"
           >
             <Loader2 className="h-8 w-8 animate-spin text-danger-red" strokeWidth={2} />
-            <p className="font-display text-sm font-bold uppercase tracking-widest text-danger-red">
+            <p className="font-display text-sm font-bold uppercase tracking-wider text-danger-red">
               Submitting...
             </p>
           </motion.div>

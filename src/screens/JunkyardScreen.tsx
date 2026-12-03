@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useAnimationControls } from 'framer-motion';
 import { formatAbbreviated } from '../lib/format';
 import { useGameStore } from '../game/store/GameStore';
 import { AnimatedNumber } from '../components/AnimatedNumber';
@@ -80,8 +80,18 @@ export function JunkyardScreen() {
   const [sparks, setSparks] = useState<Spark[]>([]);
   const tapAreaRef = useRef<HTMLDivElement>(null);
 
+  const pileControls = useAnimationControls();
+
   const handleTapArea = (event: React.MouseEvent<HTMLButtonElement>) => {
     const result = handleTap();
+    // A hit on a heap of metal: it squashes down and spreads, then springs back. A crit hits
+    // harder. Restarted on every tap so fast tapping keeps landing fresh impacts.
+    const squash = result.isCrit ? 0.86 : 0.92;
+    void pileControls.start({
+      scaleY: [1, squash, 1.03, 1],
+      scaleX: [1, 2 - squash, 0.99, 1],
+      transition: { duration: result.isCrit ? 0.42 : 0.32, ease: [0.2, 0.9, 0.3, 1] },
+    });
 
     const rect = tapAreaRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -115,16 +125,17 @@ export function JunkyardScreen() {
     >
       <div ref={tapAreaRef} className="relative flex items-center justify-center">
 
+        {/* ground contact under the heap */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 left-1/2 h-6 w-44 -translate-x-1/2 rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.7),transparent_70%)]"
+        />
         <motion.button
           type="button"
           onClick={handleTapArea}
-          animate={{ rotate: [0, -4, 4, 0], y: [0, -5, 0] }}
-          transition={{
-            rotate: { duration: 2.5, repeat: Infinity, ease: 'easeInOut' },
-            y: { duration: 2.5, repeat: Infinity, ease: 'easeInOut' },
-          }}
-          whileTap={{ scale: 0.85 }}
-          className="relative cursor-pointer"
+          animate={pileControls}
+          style={{ originY: 0.9 }}
+          className="relative cursor-pointer touch-manipulation select-none"
         >
           {/* icon-scrap-tap.png has a real alpha channel (keyed out in the editor from the
              source sprite sheet's near-black backdrop, not a CSS trick) — no background,
@@ -173,7 +184,7 @@ export function JunkyardScreen() {
                 animate={{ opacity: 0, y: -70, scale: 1.3 }}
                 transition={{ duration: FLOAT_DURATION_MS / 1000, ease: 'easeOut' }}
                 style={{ position: 'absolute', left: text.x, top: text.y, translateX: '-50%' }}
-                className="pointer-events-none select-none whitespace-nowrap font-display text-2xl font-extrabold text-amber-300 drop-shadow-[0_0_12px_rgba(192,132,252,0.9)]"
+                className="pointer-events-none select-none whitespace-nowrap font-display text-2xl font-bold text-amber [text-shadow:0_2px_6px_rgba(0,0,0,0.8)]"
               >
                 CRIT +{text.amount}
               </motion.span>
@@ -184,7 +195,7 @@ export function JunkyardScreen() {
                 animate={{ opacity: 0, y: -60 }}
                 transition={{ duration: FLOAT_DURATION_MS / 1000, ease: 'easeOut' }}
                 style={{ position: 'absolute', left: text.x, top: text.y, translateX: '-50%' }}
-                className="pointer-events-none select-none font-display text-lg font-bold text-neon-cyan drop-shadow-[0_0_8px_rgba(0,240,255,0.8)]"
+                className="pointer-events-none select-none font-display text-lg font-bold text-neon-cyan [text-shadow:0_2px_6px_rgba(0,0,0,0.8)]"
               >
                 +{text.amount}
               </motion.span>
@@ -194,7 +205,7 @@ export function JunkyardScreen() {
       </div>
 
       <div>
-        <p className="text-xs uppercase tracking-widest text-neutral-500">
+        <p className="font-mono text-xs uppercase tracking-wider text-neutral-500">
           Total Scrap
         </p>
         <AnimatedNumber
@@ -203,15 +214,15 @@ export function JunkyardScreen() {
         />
       </div>
 
-      <div className="w-full max-w-xs rounded-xl border border-neutral-800 bg-bg-panel p-4">
+      <div className="w-full rounded-xl border border-neutral-800 bg-bg-panel p-4">
         <p className="text-sm text-neutral-400">Tap the pile to salvage Scrap by hand.</p>
         <p className="mt-2 font-display text-lg text-neon-cyan">
           +{formatScrapRate(scrapPerSecond)}/sec
         </p>
       </div>
 
-      <div className="w-full max-w-xs text-left">
-        <p className="mb-2 text-xs uppercase tracking-widest text-neutral-500">
+      <div className="w-full text-left">
+        <p className="mb-2 font-mono text-xs uppercase tracking-wider text-neutral-500">
           Upgrades
         </p>
         <div className="flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
@@ -223,9 +234,8 @@ export function JunkyardScreen() {
                 type="button"
                 onClick={() => buyUpgrade(upgrade.id)}
                 disabled={!canAfford}
-                whileHover={canAfford ? { scale: 1.02 } : undefined}
                 whileTap={canAfford ? { scale: 0.97 } : undefined}
-                className="flex items-center justify-between rounded-lg border border-neutral-800 bg-bg-panel px-3 py-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-14 items-center justify-between rounded-lg border border-neutral-800 bg-bg-panel px-4 py-2 transition-colors active:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <div className="min-w-0">
                   <p

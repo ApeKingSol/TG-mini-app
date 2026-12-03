@@ -12,6 +12,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { useGameStore } from '../game/store/GameStore';
+import { DrivingCar } from '../components/DrivingCar';
 import { PartSlot } from '../components/PartSlot';
 import { Tachometer } from '../components/Tachometer';
 import { useEngineAudio } from '../hooks/useEngineAudio';
@@ -34,12 +35,19 @@ const CAR_INSTALLATION_ZONE_ID = 'car-installation-zone';
 // Stable references so re-renders (e.g. the passive scrap tick) don't hand Framer Motion a
 // fresh object identity every frame — that was restarting the in-flight exit transition before
 // its opacity ever reached 0, which left AnimatePresence waiting forever to mount the next car.
-const CAR_SLIDE_INITIAL = { x: '-130%', opacity: 0 };
-const CAR_SLIDE_ANIMATE = { x: 0, opacity: 1 };
-const CAR_SLIDE_EXIT = { x: '130%', opacity: 0 };
-const CAR_SLIDE_TRANSITION = { duration: 0.6, ease: 'easeInOut' } as const;
-const CAR_IDLE_BOB_ANIMATE = { y: [0, -6, 0] };
-const CAR_IDLE_BOB_TRANSITION = { duration: 3, repeat: Infinity, ease: 'easeInOut' } as const;
+// Trade-in: the old car pulls away accelerating (ease-in), the new one rolls in and brakes —
+// a spring that overshoots a hair and settles reads as weight coming to a stop.
+const CAR_SLIDE_INITIAL = { x: '-120%', opacity: 0 };
+const CAR_SLIDE_ANIMATE = {
+  x: 0,
+  opacity: 1,
+  transition: { x: { type: 'spring', stiffness: 90, damping: 14, mass: 1 }, opacity: { duration: 0.2 } },
+} as const;
+const CAR_SLIDE_EXIT = {
+  x: '130%',
+  opacity: 0,
+  transition: { x: { duration: 0.55, ease: [0.55, 0, 0.9, 0.4] }, opacity: { duration: 0.2, delay: 0.35 } },
+} as const;
 
 function formatCountdown(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -170,46 +178,47 @@ export function GarageScreen() {
       transition={{ duration: 0.2 }}
       className="flex flex-col gap-4 pt-4"
     >
-      <div className="flex w-full items-center justify-between mb-2">
+      {/* Three equal chips on one grid — same height, padding, icon size and gap, so the row
+         reads as one control strip. Quiet by default; only a claimable Daily lights up, and its
+         "ready" dot sits inside the chip (a dot hung off the corner gets cut by the chamfer). */}
+      <div className="mb-2 grid grid-cols-3 gap-2">
         <motion.button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('openLeaderboard'))}
-         
-          whileTap={{ scale: 0.95 }}
-          className="panel-cut-sm flex items-center gap-1 border border-neon-pink/50 bg-neon-pink/10 px-3 py-1.5 font-mono text-xs font-semibold text-neon-pink"
+          whileTap={{ scale: 0.96 }}
+          className="panel-cut-sm flex h-10 items-center justify-center gap-2 border border-neutral-700 bg-bg-panel/90 font-mono text-xs font-semibold tracking-wider text-neutral-200 transition-colors active:bg-neutral-800"
         >
-          <Trophy className="h-3.5 w-3.5" strokeWidth={2} />
+          <Trophy className="h-4 w-4 text-neutral-400" strokeWidth={1.75} />
           EARN
         </motion.button>
-        <div className="flex items-center gap-2">
-          <motion.button
-            type="button"
-            onClick={() => setIsDailyRewardOpen(true)}
-           
-            whileTap={{ scale: 0.95 }}
-            className={`panel-cut-sm relative flex items-center gap-1 border px-3 py-1.5 font-mono text-xs font-semibold transition-colors ${
-              isDailyRewardReady
-                ? 'border-amber bg-amber/15 text-amber'
-                : 'border-amber/50 bg-amber/10 text-amber'
-            }`}
-          >
-            <Gift className="h-3.5 w-3.5" strokeWidth={2} />
-            DAILY
-            {isDailyRewardReady && (
-              <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-bg-deep bg-amber" />
-            )}
-          </motion.button>
-          <motion.button
-            type="button"
-            onClick={() => setIsShopOpen(true)}
-           
-            whileTap={{ scale: 0.95 }}
-            className="panel-cut-sm flex items-center gap-1 border border-neon-cyan/50 bg-neon-cyan/10 px-3 py-1.5 font-mono text-xs font-semibold text-neon-cyan"
-          >
-            <Store className="h-3.5 w-3.5" strokeWidth={2} />
-            SHOP
-          </motion.button>
-        </div>
+        <motion.button
+          type="button"
+          onClick={() => setIsDailyRewardOpen(true)}
+          whileTap={{ scale: 0.96 }}
+          className={`panel-cut-sm flex h-10 items-center justify-center gap-2 border font-mono text-xs font-semibold tracking-wider transition-colors ${
+            isDailyRewardReady
+              ? 'border-amber/70 bg-amber/10 text-amber'
+              : 'border-neutral-700 bg-bg-panel/90 text-neutral-200 active:bg-neutral-800'
+          }`}
+        >
+          <Gift
+            className={`h-4 w-4 ${isDailyRewardReady ? 'text-amber' : 'text-neutral-400'}`}
+            strokeWidth={1.75}
+          />
+          DAILY
+          {isDailyRewardReady && (
+            <span className="h-1.5 w-1.5 rounded-full bg-amber" aria-label="Reward ready" />
+          )}
+        </motion.button>
+        <motion.button
+          type="button"
+          onClick={() => setIsShopOpen(true)}
+          whileTap={{ scale: 0.96 }}
+          className="panel-cut-sm flex h-10 items-center justify-center gap-2 border border-neutral-700 bg-bg-panel/90 font-mono text-xs font-semibold tracking-wider text-neutral-200 transition-colors active:bg-neutral-800"
+        >
+          <Store className="h-4 w-4 text-neutral-400" strokeWidth={1.75} />
+          SHOP
+        </motion.button>
       </div>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -385,7 +394,7 @@ const CarInstallationZone = memo(function CarInstallationZone({
       {/* Keyed on carTier so a trade-in re-triggers this AnimatePresence: the outgoing car
          drives off to the right while the new one drives in from the left. The outer element
          owns that one-shot enter/exit transform; the inner motion.img owns the perpetual
-         idle bob independently, so the two animations don't fight over the same transform.
+         idle (DrivingCar) independently, so the two animations don't fight over the same transform.
          mode="wait" serializes exit-then-enter, which is what gives the "drives off, then next
          one drives in" feel — a real trade-in (or an admin car switch from ProfileScreen, which
          remounts this component fresh since the two screens are mutually exclusive) only ever
@@ -397,15 +406,9 @@ const CarInstallationZone = memo(function CarInstallationZone({
           initial={CAR_SLIDE_INITIAL}
           animate={CAR_SLIDE_ANIMATE}
           exit={CAR_SLIDE_EXIT}
-          transition={CAR_SLIDE_TRANSITION}
+          className="mx-auto w-full max-w-sm"
         >
-          <motion.img
-            src={getCarTier(carTier).image}
-            alt={carName}
-            animate={CAR_IDLE_BOB_ANIMATE}
-            transition={CAR_IDLE_BOB_TRANSITION}
-            className="mx-auto w-full max-w-sm object-contain"
-          />
+          <DrivingCar src={getCarTier(carTier).image} alt={carName} mode="idle" />
         </motion.div>
       </AnimatePresence>
     </div>

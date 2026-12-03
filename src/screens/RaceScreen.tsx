@@ -22,6 +22,7 @@ import { fetchMySyndicate, type Syndicate } from '../game/mock/syndicateApi';
 import { PlayerLobby, type LobbyView } from './PlayerLobby';
 import { SmugglersRun } from './SmugglersRun';
 import { SyndicateHub } from './SyndicateHub';
+import { DrivingCar, type DriveMode } from '../components/DrivingCar';
 import type { CarStats } from '../game/types';
 
 type RaceView = 'hub' | 'auto-drag' | 'smugglers-run';
@@ -103,7 +104,7 @@ function TheStreetsHub({
 
       {activeTab === 'lone-wolf' && (
         <div className="flex flex-col gap-4">
-          <p className="text-center text-xs uppercase tracking-widest text-neutral-500">
+          <p className="text-center text-xs text-neutral-500">
             Select a Game Mode
           </p>
 
@@ -174,15 +175,15 @@ function StreetCredPanel() {
     <div className="rounded-xl border border-neon-magenta/40 bg-neon-magenta/10 p-4">
       <div className="flex items-center gap-1.5 text-neon-magenta">
         <Award className="h-4 w-4" strokeWidth={2} />
-        <p className="font-display text-xs font-bold uppercase tracking-widest">Street Cred</p>
+        <p className="font-display text-xs font-bold uppercase tracking-wider">Street Cred</p>
       </div>
 
       <div className="mt-3 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-widest text-neutral-500">League</span>
+        <span className="text-[10px] uppercase tracking-wider text-neutral-500">League</span>
         <span className="font-display text-sm font-bold text-neon-magenta">{league.name}</span>
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        <span className="shrink-0 text-[10px] uppercase tracking-widest text-neutral-500">
+        <span className="shrink-0 text-[10px] uppercase tracking-wider text-neutral-500">
           Syndicate
         </span>
         <span className="truncate font-display text-sm font-bold text-neon-magenta">
@@ -192,11 +193,11 @@ function StreetCredPanel() {
 
       <div className="mt-3 border-t border-neon-magenta/20 pt-2 text-center">
         {overclockActive ? (
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-amber drop-shadow-[0_0_8px_rgba(255,149,0,0.6)]">
+          <p className="font-mono text-xs font-bold uppercase tracking-wider text-amber">
             Overclock: {formatSyphonCountdown(overclockMsRemaining)}
           </p>
         ) : (
-          <p className="font-mono text-xs uppercase tracking-widest text-neutral-600">
+          <p className="font-mono text-xs text-neutral-600">
             System Normal
           </p>
         )}
@@ -234,7 +235,7 @@ function ModeCard({ icon: Icon, title, subtitle, accentClass, locked, onClick }:
         <p className="text-xs text-neutral-500">{subtitle}</p>
       </div>
       {locked && (
-        <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-neutral-700 bg-black/40 px-2 py-1 text-[10px] uppercase tracking-widest text-neutral-400">
+        <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-neutral-700 bg-black/40 px-2 py-1 text-[10px] uppercase tracking-wider text-neutral-400">
           <Lock className="h-3 w-3" strokeWidth={2} />
           Soon
         </span>
@@ -310,7 +311,7 @@ function NeonSyphonCard() {
         disabled={!claimable}
         whileHover={claimable ? { scale: 1.02 } : undefined}
         whileTap={claimable ? { scale: 0.97 } : undefined}
-        className={`mt-3 w-full rounded-lg border-2 py-2.5 font-display text-sm font-black uppercase tracking-widest transition-colors disabled:cursor-not-allowed ${
+        className={`mt-3 w-full rounded-lg border-2 py-2.5 font-display text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed ${
           claimable
             ? 'border-neon-cyan bg-neon-cyan/15 text-neon-cyan shadow-[0_0_16px_rgba(0,240,255,0.35)]'
             : 'border-neutral-700 bg-black/20 text-neutral-500'
@@ -325,7 +326,7 @@ function NeonSyphonCard() {
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="mt-2 text-center text-xs font-bold uppercase tracking-widest text-neon-cyan"
+            className="mt-2 text-center text-xs font-bold uppercase tracking-wider text-neon-cyan"
           >
             +{flash} NEON
           </motion.p>
@@ -504,16 +505,16 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
     }, AUTO_DRAG_FLOAT_DURATION_MS);
   };
 
-  // Brief "wheelie" tilt + brightness pulse on a NITRO!, auto-clearing itself — see the
-  // `.car-boost` class in index.css for what this actually renders.
+  // A NITRO! puts that car into DrivingCar's 'boost' mode for a moment (surge, nose up,
+  // flame), then lets it fall back to flat-out on its own.
   const triggerPlayerBoost = () => {
     setPlayerBoosting(true);
-    window.setTimeout(() => setPlayerBoosting(false), 500);
+    window.setTimeout(() => setPlayerBoosting(false), 750);
   };
 
   const triggerRivalBoost = () => {
     setRivalBoosting(true);
-    window.setTimeout(() => setRivalBoosting(false), 500);
+    window.setTimeout(() => setRivalBoosting(false), 750);
   };
 
   // The entire outcome is resolved right here, in one roll against the exact percentage that
@@ -786,7 +787,7 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
       {raceState === 'betting' && (
         <>
           <div className="rounded-xl border border-neon-magenta/30 bg-white/5 p-4 backdrop-blur-xl">
-            <p className="text-center text-xs uppercase tracking-widest text-neutral-400">
+            <p className="text-center text-xs text-neutral-400">
               Choose Your Opponent
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -826,7 +827,7 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
           {raceMode === 'bot' && (
             <div className="rounded-xl border border-neon-magenta/30 bg-white/5 p-4 backdrop-blur-xl">
               <div className="rounded-lg border border-neutral-800 bg-black/20 py-3 text-center">
-                <p className="text-[10px] uppercase tracking-widest text-neutral-500">
+                <p className="text-[10px] uppercase tracking-wider text-neutral-500">
                   Win Chance
                 </p>
                 <p
@@ -842,7 +843,7 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
                 </p>
               </div>
 
-              <p className="mt-4 text-center text-xs uppercase tracking-widest text-neutral-400">
+              <p className="mt-4 text-center text-xs text-neutral-400">
                 Place Your Bet
               </p>
               <div className="mt-2 grid grid-cols-3 gap-2">
@@ -920,33 +921,33 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
       )}
 
       {(raceState === 'racing' || raceState === 'finished') && (
-        <div className="relative flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-neon-cyan/20 bg-black/80 p-6 backdrop-blur-xl">
-          <div className="auto-drag-track" aria-hidden="true" />
-
-          <div className="relative z-10 flex flex-1 flex-col justify-center gap-8">
-            <div className="grid grid-cols-2 gap-5">
-              <CarLane
-                label="You"
-                imageSrc={playerCarImage}
-                progress={playerProgress}
-                colorClass="bg-neon-cyan"
-                glowColor="cyan"
-                floats={playerFloats}
-                isBoosting={playerBoosting}
-              />
-              <CarLane
+        <div className="relative flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0c10] p-4">
+          <div className="relative z-10 flex flex-1 flex-col justify-center gap-6">
+            <div className="flex items-baseline justify-between font-mono text-xs text-neutral-500">
+              <span>Drag strip</span>
+              <span className="tabular-nums">{betAmount} NEON on the line</span>
+            </div>
+            <div className="flex flex-col gap-5">
+              <DragLane
                 label="Rival"
                 imageSrc={rivalCarImage}
                 progress={rivalProgress}
-                colorClass="bg-neon-magenta"
-                glowColor="magenta"
+                accentClass="text-neon-magenta"
                 floats={rivalFloats}
                 isBoosting={rivalBoosting}
+                isRunning={raceState === 'racing'}
+              />
+              <DragLane
+                label="You"
+                imageSrc={playerCarImage}
+                progress={playerProgress}
+                accentClass="text-neon-cyan"
+                floats={playerFloats}
+                isBoosting={playerBoosting}
+                isRunning={raceState === 'racing'}
               />
             </div>
-            <p className="text-center text-xs uppercase tracking-widest text-neutral-600">
-              {betAmount} NEON on the line — hands off the wheel
-            </p>
+            <p className="text-center text-xs text-neutral-600">Hands off the wheel — the build decides it</p>
           </div>
 
           {raceState === 'finished' && (
@@ -954,16 +955,14 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.3, duration: 0.3 }}
-              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/85 backdrop-blur-sm"
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/80"
             >
               <motion.p
-                initial={{ scale: 1.8, opacity: 0, rotate: -6 }}
-                animate={{ scale: 1, opacity: 1, rotate: -4 }}
+                initial={{ scale: 1.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
                 transition={{ delay: 0.35, type: 'spring', stiffness: 260, damping: 16 }}
-                className={`font-display text-5xl font-black uppercase tracking-widest ${
-                  winner === 'player'
-                    ? 'text-neon-cyan drop-shadow-[0_0_28px_rgba(0,240,255,0.85)]'
-                    : 'text-red-500 drop-shadow-[0_0_28px_rgba(239,68,68,0.85)]'
+                className={`font-display text-5xl font-bold uppercase tracking-wider ${
+                  winner === 'player' ? 'text-neon-cyan' : 'text-danger-red'
                 }`}
               >
                 {winner === 'player' ? 'Victory' : 'Defeat'}
@@ -980,7 +979,7 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
                     <p className="text-xs text-neutral-400">
                       Gross {grossPayout} NEON − {tax} NEON tax
                     </p>
-                    <p className="mt-1 font-display text-3xl font-bold text-neon-cyan drop-shadow-[0_0_10px_rgba(0,240,255,0.5)]">
+                    <p className="mt-1 font-display text-3xl font-bold tabular-nums text-neon-cyan">
                       +{netPayout} NEON
                     </p>
                   </>
@@ -1011,66 +1010,74 @@ function AutoDragRace({ onExit }: AutoDragRaceProps) {
   );
 }
 
-interface CarLaneProps {
+interface DragLaneProps {
   label: string;
   imageSrc: string;
   progress: number;
-  colorClass: string;
-  glowColor: 'cyan' | 'magenta';
+  accentClass: string;
   floats: FloatEvent[];
   isBoosting: boolean;
+  isRunning: boolean;
 }
 
-/** One lane of the drag strip, three independently-animated layers so their transforms don't
- * fight each other: the outer div creeps forward (translateX) as progress climbs, the middle
- * div owns the continuous "bumpy road" wobble (`animate-road-bump`, infinite), and the img
- * itself only reacts to a NITRO! (`.car-boost` — brightness pulse + wheelie tilt, eased in/out
- * over 0.3s by the plain CSS transition rather than a second keyframe animation). The big
- * italic percentage and thin glowing bar sit below, with floating NITRO!/DRIFT! callouts
- * overlaid on top of both. */
-function CarLane({
-  label,
-  imageSrc,
-  progress,
-  colorClass,
-  glowColor,
-  floats,
-  isBoosting,
-}: CarLaneProps) {
-  const textGlowClass =
-    glowColor === 'cyan'
-      ? 'text-neon-cyan drop-shadow-[0_0_14px_rgba(0,240,255,0.65)]'
-      : 'text-neon-magenta drop-shadow-[0_0_14px_rgba(255,46,230,0.65)]';
+/** Car sprite width on the strip; the car's left edge travels from 0 to (lane width − this). */
+const DRAG_CAR_WIDTH_PX = 132;
+
+/** One lane of the drag strip. The car really travels the lane — from the start line to the
+ * checkered finish, positioned by `progress` — while the lane markings rush past underneath, so
+ * both "how far" and "how fast" read at once. A NITRO plays the car's boost (surge, nose up,
+ * flame); a DRIFT plays one skid; otherwise it's flat out on the springs. */
+function DragLane({ label, imageSrc, progress, accentClass, floats, isBoosting, isRunning }: DragLaneProps) {
+  const laneRef = useRef<HTMLDivElement>(null);
+  const [laneWidth, setLaneWidth] = useState(0);
+  const [skidKey, setSkidKey] = useState(0);
+  const seenDriftIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const lane = laneRef.current;
+    if (!lane) return;
+    const observer = new ResizeObserver(([entry]) => setLaneWidth(entry.contentRect.width));
+    observer.observe(lane);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    for (const event of floats) {
+      if (event.text === 'DRIFT!' && !seenDriftIdsRef.current.has(event.id)) {
+        seenDriftIdsRef.current.add(event.id);
+        setSkidKey((key) => key + 1);
+      }
+    }
+  }, [floats]);
+
+  const travel = Math.max(0, laneWidth - DRAG_CAR_WIDTH_PX);
+  const carX = (Math.min(progress, 100) / 100) * travel;
+  const mode: DriveMode = !isRunning
+    ? 'idle'
+    : isBoosting
+      ? 'boost'
+      : progress < 6
+        ? 'cruise'
+        : 'fast';
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div
-        className="transition-transform duration-150 ease-out"
-        style={{ transform: `translateX(${(progress / 100) * 16}px)` }}
-      >
-        <div className="animate-road-bump">
-          <img
-            src={imageSrc}
-            alt={label}
-            className={`h-16 w-auto object-contain transition-[filter,transform] duration-300 ease-out ${
-              isBoosting ? 'car-boost' : ''
-            }`}
-          />
+    <div>
+      <div className="mb-2 flex items-baseline justify-between">
+        <span className="font-mono text-xs text-neutral-400">{label}</span>
+        <span className={`font-mono text-sm font-semibold tabular-nums ${accentClass}`}>
+          {Math.round(progress)}%
+        </span>
+      </div>
+      <div ref={laneRef} className="relative h-[92px]">
+        <div className="drag-lane" data-running={isRunning ? 'true' : 'false'} aria-hidden="true" />
+        <div
+          className="absolute bottom-2 left-0 will-change-transform"
+          style={{ width: DRAG_CAR_WIDTH_PX, transform: `translateX(${carX}px)` }}
+        >
+          <DrivingCar src={imageSrc} alt={label} mode={mode} skidKey={skidKey} />
+          <FloatingEvents events={floats} />
         </div>
       </div>
-
-      <div className="relative w-full">
-        <p
-          className={`text-center font-mono text-4xl font-black italic tabular-nums ${textGlowClass}`}
-        >
-          {Math.round(progress)}%
-        </p>
-        <FloatingEvents events={floats} />
-      </div>
-
-      <p className="text-[10px] uppercase tracking-widest text-neutral-500">{label}</p>
-
-      <RaceProgressBar value={progress} colorClass={colorClass} glowColor={glowColor} instant />
     </div>
   );
 }
@@ -1102,52 +1109,3 @@ function FloatingEvents({ events }: { events: FloatEvent[] }) {
   );
 }
 
-interface RaceProgressBarProps {
-  value: number;
-  colorClass: string;
-  /** Skips the Framer Motion transition for bars driven by a continuous per-frame value
-   * (recomputed fresh from the race script every rAF tick) — animating *toward* a target that
-   * itself moves every frame just makes the bar chase a perpetually-stale position, the exact
-   * bug fixed on the Garage's Calibration bar. */
-  instant?: boolean;
-  /** Adds a box-shadow glow that intensifies as `value` approaches 100, in the given color. */
-  glowColor?: 'cyan' | 'magenta';
-}
-
-const GLOW_RGB: Record<'cyan' | 'magenta', string> = {
-  cyan: '0, 240, 255',
-  magenta: '255, 46, 230',
-};
-
-/** Just the glowing bar itself — CarLane renders the label and the big percentage separately,
- * above this, so this component no longer owns any text. */
-function RaceProgressBar({ value, colorClass, instant, glowColor }: RaceProgressBarProps) {
-  const glowStyle = glowColor
-    ? {
-        boxShadow: `0 0 ${6 + (value / 100) * 20}px rgba(${GLOW_RGB[glowColor]}, ${(
-          0.25 +
-          (value / 100) * 0.55
-        ).toFixed(2)})`,
-      }
-    : undefined;
-
-  return (
-    <div className="w-full">
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-neutral-800">
-        {instant ? (
-          <div
-            className={`h-full origin-left rounded-full ${colorClass}`}
-            style={{ transform: `scaleX(${value / 100})`, ...glowStyle }}
-          />
-        ) : (
-          <motion.div
-            className={`h-full origin-left rounded-full ${colorClass}`}
-            animate={{ scaleX: value / 100 }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
-            style={glowStyle}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
