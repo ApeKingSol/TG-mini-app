@@ -779,4 +779,4 @@ export function getQuestProgressValue(questId: string, progress: QuestProgress):
 
 /** Founding a Syndicate costs this much $NEON, charged server-side by
  * netlify/functions/syndicates.mts's 'create' action (and refunded there if the charter fails). */
-export const SYNDICATE_CREATE_COST_NEON = 1000;
+export const SYNDICATE_CREATE_COST_NEON = 10_000;
