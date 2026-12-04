@@ -7,7 +7,6 @@ import {
   toPlayerPayload,
   updateSave,
 } from './_shared/saves';
-import { supabase } from '../../server/supabase';
 import { updateWallet } from './_shared/leaderboard';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
@@ -28,12 +27,6 @@ export default async (req: Request) => {
       if (!user) return jsonResponse({ error: 'invalid or missing Telegram initData' }, 401);
 
       const saved = await readSave(user.id);
-      if (saved && (saved.syndicateId === undefined || saved.syndicateId === null) && supabase) {
-        try {
-          const { data } = await supabase.from('profiles').select('syndicate_id').eq('id', user.id).maybeSingle();
-          if (data?.syndicate_id) saved.syndicateId = data.syndicate_id;
-        } catch {}
-      }
       if (!saved) return jsonResponse({ state: null, player: null });
       const player = toPlayerPayload(saved);
       return jsonResponse({ state: player.state, player });
@@ -77,14 +70,6 @@ export default async (req: Request) => {
       // drops go to that address. Rare, so this costs nothing on ordinary pushes.
       if ((outcome.record.racesWon ?? 0) > 0 && walletBefore !== (outcome.record.walletAddress ?? null)) {
         await updateWallet(user.id, outcome.record.walletAddress ?? null);
-      }
-
-      if (supabase) {
-        const { error: upsertError } = await supabase.from('profiles').upsert(
-          { id: user.id, syndicate_id: outcome.record.syndicateId ?? null, updated_at: new Date().toISOString() },
-          { onConflict: 'id' },
-        );
-        if (upsertError) console.warn('[sync.mts] Supabase profile upsert warning:', upsertError);
       }
 
       return jsonResponse({ ok: true, player: toPlayerPayload(outcome.record) });

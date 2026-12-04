@@ -231,9 +231,7 @@ export function useCloudSync(): { status: CloudSyncStatus; syncNow: () => void }
           if (cancelled) return;
           const isInitialPull = !hasPulledInitialStateRef.current;
 
-          // Membership comes from the Syndicates backend (verified initData). The client no
-          // longer reads or writes Supabase `profiles` directly: with only the anon key and no
-          // Supabase session, any row a client could write it could write for anyone.
+          // Membership comes from the Syndicates backend (verified initData).
           const remoteSyndicateId = (syndicate ? syndicate.id : null) || (remote ? remote.syndicateId : null);
           if (useGameStore.getState().syndicateId !== remoteSyndicateId) {
             useGameStore.getState().setSyndicateId(remoteSyndicateId);

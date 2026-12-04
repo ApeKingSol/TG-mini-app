@@ -125,8 +125,6 @@ async function forceSyncGameState(newSyndicateId: string | null): Promise<void> 
 
   useGameStore.setState({ syndicateId: newSyndicateId, lastSaved: now });
 
-  // /api/sync writes the Supabase profile row server-side; the client never writes it.
-
   const response = await fetch('/api/sync', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

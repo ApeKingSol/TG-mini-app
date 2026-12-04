@@ -7,7 +7,6 @@ vi.hoisted(() => {
   process.env.TELEGRAM_BOT_TOKEN = '123456:TEST-bot-token';
 });
 vi.mock('../server/mock-blobs', async () => (await import('./helpers/memoryBlobs')).blobsModule);
-vi.mock('../server/supabase', () => ({ supabase: null }));
 
 const { default: sync } = await import('../netlify/functions/sync.mts');
 const { ECONOMY } = await import('../src/game/config/economy');

@@ -11,7 +11,6 @@ const botApi = vi.hoisted(() => ({
   sendMessage: vi.fn(async () => undefined),
 }));
 vi.mock('../netlify/functions/_shared/telegramBotApi', () => botApi);
-vi.mock('../server/supabase', () => ({ supabase: null }));
 
 const { default: webhook } = await import('../netlify/functions/telegram-webhook.mts');
 const { default: sync } = await import('../netlify/functions/sync.mts');

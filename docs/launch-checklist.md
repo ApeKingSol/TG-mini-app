@@ -4,7 +4,7 @@
 
 **Перед началом**
 - [ ] Последний деплой на Netlify прошёл, в «Профиле» показан ожидаемый build id (короткий хэш коммита).
-- [ ] В Netlify заданы `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `VITE_ANALYTICS_TOKEN`.
+- [ ] В Netlify заданы `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `VITE_ANALYTICS_TOKEN`.
 - [ ] Нужны два аккаунта Telegram: **A** (основной) и **B** (новый, ни разу не открывал игру). Для B лучше взять второй телефон или Telegram Desktop.
 - [ ] Проверять на iOS, Android и Desktop: оплата и кошелёк ведут себя на них по-разному.
 
