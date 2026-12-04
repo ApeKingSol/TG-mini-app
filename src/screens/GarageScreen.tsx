@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, type TargetAndTransition } from 'framer-motion';
 import { formatAbbreviated } from '../lib/format';
 import { Zap, Store, Gift, Trophy } from 'lucide-react';
 import {
@@ -40,16 +40,46 @@ const CAR_INSTALLATION_ZONE_ID = 'car-installation-zone';
 const CAR_SLIDE_INITIAL = { x: '-120%', opacity: 0 };
 const CAR_SLIDE_INITIAL_FROM_RIGHT = { x: '120%', opacity: 0 };
 const CAR_ARRIVE_MS = 800;
-const CAR_EXIT_MS = 550;
 const CAR_SLIDE_ANIMATE = {
   x: 0,
   opacity: 1,
   transition: { x: { type: 'spring', stiffness: 90, damping: 14, mass: 1 }, opacity: { duration: 0.2 } },
 } as const;
-const CAR_SLIDE_EXIT = {
-  x: '130%',
-  opacity: 0,
-  transition: { x: { duration: CAR_EXIT_MS / 1000, ease: [0.55, 0, 0.9, 0.4] }, opacity: { duration: 0.2, delay: 0.35 } },
+// Tier-up (trade-in): the old car rattles on its springs — up and down, harder and harder — then
+// a beam lifts it straight up out of the bay; the new car rises in from below, overshoots a
+// touch and settles on its wheels. Keyframes are in px so every frame shares one unit.
+const UPGRADE_SHAKE_S = 0.6;
+const UPGRADE_LIFT_S = 0.55;
+const UPGRADE_EXIT_MS = (UPGRADE_SHAKE_S + UPGRADE_LIFT_S) * 1000;
+const UPGRADE_RISE_MS = 750;
+const SHAKE_END = UPGRADE_SHAKE_S / (UPGRADE_SHAKE_S + UPGRADE_LIFT_S);
+const CAR_UPGRADE_EXIT = {
+  y: [0, -3, 3, -5, 4, -7, 6, -9, 4, -480],
+  rotate: [0, -0.6, 0.5, -0.9, 0.8, -1.2, 1, -1.4, 0, 0],
+  scale: [1, 1, 1, 1, 1, 1, 1, 1, 1.02, 0.86],
+  opacity: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+  transition: {
+    duration: UPGRADE_SHAKE_S + UPGRADE_LIFT_S,
+    times: [
+      ...Array.from({ length: 9 }, (_, index) => (index / 8) * SHAKE_END),
+      1,
+    ],
+    // last segment: slow pull-off that accelerates hard, like being yanked by a crane
+    ease: [...Array.from({ length: 8 }, () => 'easeInOut'), [0.6, 0, 0.9, 0.5]],
+  },
+} as TargetAndTransition;
+const CAR_UPGRADE_INITIAL = { y: 320, opacity: 0, scale: 0.9, rotate: 0 };
+const CAR_UPGRADE_ANIMATE = {
+  x: 0,
+  y: 0,
+  opacity: 1,
+  scale: 1,
+  rotate: 0,
+  transition: {
+    y: { type: 'spring', stiffness: 150, damping: 13, mass: 1 },
+    scale: { type: 'spring', stiffness: 200, damping: 15 },
+    opacity: { duration: 0.25 },
+  },
 } as const;
 
 function formatCountdown(totalSeconds: number): string {
@@ -378,15 +408,31 @@ const CarInstallationZone = memo(function CarInstallationZone({
   // spring's long tail finally reports complete.
   // On a trade-in the old car has to drive off first (AnimatePresence mode="wait"), so the new
   // one starts its drive-in that much later.
-  const isFirstCarRef = useRef(true);
+  // Any car after the one this screen opened with arrived by a tier change, so it rises in from
+  // below (the tier-up sequence) instead of driving in from the side.
+  const initialTierRef = useRef(carTier);
+  const isUpgradeEntry = carTier !== initialTierRef.current;
+  // 'lift' while the old car shakes and is pulled away, 'land' while the new one rises in.
+  const [upgradePhase, setUpgradePhase] = useState<'lift' | 'land' | null>(null);
   useEffect(() => {
-    const delay = isFirstCarRef.current ? CAR_ARRIVE_MS : CAR_ARRIVE_MS + CAR_EXIT_MS;
-    isFirstCarRef.current = false;
-    const timer = window.setTimeout(() => {
-      setArrivedTier(carTier);
-      setArrivals((count) => count + 1);
-    }, delay);
-    return () => window.clearTimeout(timer);
+    if (!isUpgradeEntry) {
+      const timer = window.setTimeout(() => {
+        setArrivedTier(carTier);
+        setArrivals((count) => count + 1);
+      }, CAR_ARRIVE_MS);
+      return () => window.clearTimeout(timer);
+    }
+    setUpgradePhase('lift');
+    const landTimer = window.setTimeout(() => setUpgradePhase('land'), UPGRADE_EXIT_MS);
+    const arriveTimer = window.setTimeout(() => setArrivedTier(carTier), UPGRADE_EXIT_MS + UPGRADE_RISE_MS);
+    const doneTimer = window.setTimeout(() => setUpgradePhase(null), UPGRADE_EXIT_MS + UPGRADE_RISE_MS + 900);
+    return () => {
+      window.clearTimeout(landTimer);
+      window.clearTimeout(arriveTimer);
+      window.clearTimeout(doneTimer);
+    };
+    // isUpgradeEntry is derived from carTier
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carTier]);
 
   return (
@@ -426,38 +472,104 @@ const CarInstallationZone = memo(function CarInstallationZone({
 
       <StatsPanel stats={carStats} />
 
-      {/* Keyed on carTier so a trade-in re-triggers this AnimatePresence: the outgoing car
-         drives off to the right while the new one drives in from the left. The outer element
-         owns that one-shot enter/exit transform; the inner motion.img owns the perpetual
-         idle (DrivingCar) independently, so the two animations don't fight over the same transform.
-         mode="wait" serializes exit-then-enter, which is what gives the "drives off, then next
-         one drives in" feel — a real trade-in (or an admin car switch from ProfileScreen, which
-         remounts this component fresh since the two screens are mutually exclusive) only ever
-         fires once per transition, so there's no overlapping-retrigger case to guard against
-         here. */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={carTier}
-          initial={carEntryFrom === 'right' ? CAR_SLIDE_INITIAL_FROM_RIGHT : CAR_SLIDE_INITIAL}
-          animate={CAR_SLIDE_ANIMATE}
-          exit={CAR_SLIDE_EXIT}
-          className="mx-auto w-full max-w-sm"
-        >
-          <DrivingCar
-            src={getCarTier(carTier).image}
-            alt={carName}
-            mode={arrivedTier === carTier ? 'idle' : 'cruise'}
-            // came in from the right = travelling leftwards: wheels turn back and the braking
-            // nose-dive mirrors (it dips toward the left)
-            reverse={carEntryFrom === 'right'}
-            event="brake"
-            eventKey={arrivals}
-          />
-        </motion.div>
-      </AnimatePresence>
+      {/* Keyed on carTier so a tier change re-triggers this AnimatePresence. The outer element
+         owns the one-shot enter/exit transform; the inner DrivingCar owns the perpetual idle, so
+         the two never fight over the same transform. mode="wait" serializes exit-then-enter:
+         the old car shakes and is lifted out the top, then the new one rises in from below.
+         On first open the car drives in from the side instead. */}
+      <div className="relative">
+        <TierUpEffects phase={upgradePhase} tier={carTier} />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={carTier}
+            initial={
+              isUpgradeEntry
+                ? CAR_UPGRADE_INITIAL
+                : carEntryFrom === 'right'
+                  ? CAR_SLIDE_INITIAL_FROM_RIGHT
+                  : CAR_SLIDE_INITIAL
+            }
+            animate={isUpgradeEntry ? CAR_UPGRADE_ANIMATE : CAR_SLIDE_ANIMATE}
+            exit={CAR_UPGRADE_EXIT}
+            className="relative z-10 mx-auto w-full max-w-sm"
+          >
+            <DrivingCar
+              src={getCarTier(carTier).image}
+              alt={carName}
+              mode={arrivedTier === carTier ? 'idle' : isUpgradeEntry ? 'parked' : 'cruise'}
+              // came in from the right = travelling leftwards: wheels turn back and the braking
+              // nose-dive mirrors (it dips toward the left)
+              reverse={carEntryFrom === 'right'}
+              event="brake"
+              eventKey={arrivals}
+            />
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 });
+
+/** The light show around a tier change: while the old car rattles and is pulled away, a cyan
+ * beam rises from the floor of the bay; as the new car lands, a shock ring spreads along the
+ * ground and a "TIER N" plate stamps in above it. */
+function TierUpEffects({ phase, tier }: { phase: 'lift' | 'land' | null; tier: number }) {
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden={phase === null}>
+      <AnimatePresence>
+        {phase === 'lift' && (
+          <motion.div
+            key="beam"
+            initial={{ opacity: 0, scaleX: 0.3 }}
+            animate={{ opacity: [0, 0.5, 0.35, 1], scaleX: [0.3, 0.6, 0.5, 1] }}
+            exit={{ opacity: 0, transition: { duration: 0.35 } }}
+            transition={{ duration: UPGRADE_EXIT_MS / 1000, times: [0, 0.3, 0.5, 1] }}
+            className="absolute inset-x-[18%] -top-40 bottom-[8%] origin-bottom rounded-t-full bg-[linear-gradient(to_top,rgba(0,240,255,0.55),rgba(0,240,255,0.12)_55%,transparent)] blur-[6px]"
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {phase === 'lift' && (
+          <motion.div
+            key="floor-glow"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            className="absolute inset-x-[10%] bottom-[4%] h-6 rounded-[50%] bg-neon-cyan/40 blur-md"
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {phase === 'land' && (
+          <motion.div
+            key={`ring-${tier}`}
+            initial={{ opacity: 0.9, scaleX: 0.2, scaleY: 0.4 }}
+            animate={{ opacity: 0, scaleX: 1.3, scaleY: 1 }}
+            transition={{ duration: 0.7, delay: 0.25, ease: 'easeOut' }}
+            className="absolute inset-x-[5%] bottom-[6%] h-5 rounded-[50%] border-2 border-neon-cyan/80"
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {phase === 'land' && (
+          <motion.div
+            key={`plate-${tier}`}
+            initial={{ opacity: 0, scale: 1.6, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10, transition: { duration: 0.3 } }}
+            transition={{ type: 'spring', stiffness: 320, damping: 18, delay: 0.3 }}
+            className="absolute inset-x-0 top-0 z-20 flex justify-center"
+          >
+            <span className="panel-cut-sm border border-neon-cyan bg-black/80 px-3 py-1 font-display text-xs font-bold tracking-[0.25em] text-neon-cyan">
+              TIER {tier}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 /** Stat bars are normalized against this reference ceiling purely for visual fill —
  * stats keep climbing with car tier forever, so a fixed 100 max would pin every bar at full

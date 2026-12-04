@@ -4,13 +4,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
   ChevronDown,
-  Crown, Info,
+  Crown,
+  Gift,
   Loader2,
+  LogOut,
   Radio,
-  ShieldCheck,
   Star,
   Swords,
   Users,
+  X,
 } from 'lucide-react';
 import { useGameStore, getTelegramUserId } from '../game/store/GameStore';
 import {
@@ -25,6 +27,8 @@ import {
   type Syndicate,
 } from '../game/mock/syndicateApi';
 import { NightSiege } from './NightSiege';
+import { NIGHT_SIEGE, type SyndicateRole, SYNDICATE_CREATE_COST_NEON } from '../game/config/economy';
+import { track } from '../utils/analytics';
 
 const CREATE_COST_NEON = SYNDICATE_CREATE_COST_NEON;
 const NAME_MAX_LENGTH = 20;
@@ -151,7 +155,7 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
         </div>
       )}
 
-      <div className="rounded-2xl border border-amber/30 bg-white/5 p-5 text-center backdrop-blur-xl">
+      <div className="panel-cut relative border border-amber/40 bg-bg-panel/90 p-5 text-center">
         <Users className="mx-auto h-8 w-8 text-amber" strokeWidth={1.5} />
         <p className="mt-2 font-display text-lg font-bold uppercase tracking-wide text-amber">
           No Syndicate Detected
@@ -166,7 +170,7 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
         type="button"
         onClick={onSelectCreate}
         whileTap={{ scale: 0.98 }}
-        className="flex flex-col items-center gap-1 rounded-xl border-2 border-amber bg-amber/10 py-4"
+        className="panel-cut flex flex-col items-center gap-1 border-2 border-amber bg-amber/10 py-4"
       >
         <span className="font-display text-base font-bold uppercase tracking-wider text-amber">
           Create Syndicate
@@ -180,7 +184,7 @@ function MenuScreen({ onSelectCreate, onSelectJoin, loadError }: MenuScreenProps
         type="button"
         onClick={onSelectJoin}
         whileTap={{ scale: 0.98 }}
-        className="flex flex-col items-center gap-1 rounded-xl border-2 border-neon-cyan bg-neon-cyan/10 py-4"
+        className="panel-cut flex flex-col items-center gap-1 border-2 border-neon-cyan bg-neon-cyan/10 py-4"
       >
         <span className="font-display text-base font-bold uppercase tracking-wider text-neon-cyan">
           Join Syndicate
@@ -233,7 +237,7 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="rounded-2xl border border-neon-cyan/30 bg-white/5 p-5 backdrop-blur-xl"
+      className="panel-cut relative border border-neon-cyan/40 bg-bg-panel/90 p-5"
     >
       <div className="flex items-center justify-between">
         <button
@@ -303,7 +307,7 @@ function CreateScreen({ onBack, onCreated }: CreateScreenProps) {
         onClick={handleSubmit}
         disabled={!canAfford || !isValid || isSubmitting}
         whileTap={canAfford && isValid && !isSubmitting ? { scale: 0.97 } : undefined}
-        className="mt-4 w-full rounded-lg border border-neon-cyan/50 bg-neon-cyan/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-neon-cyan transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+        className="panel-cut-sm mt-4 w-full border border-neon-cyan/50 bg-neon-cyan/10 py-3 font-display text-sm font-bold uppercase tracking-wide text-neon-cyan transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
       >
         {isSubmitting ? 'Filing Charter...' : 'Charter Syndicate'}
       </motion.button>
@@ -355,7 +359,7 @@ function JoinScreen({ onBack, onJoined }: JoinScreenProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="rounded-2xl border border-neon-cyan/30 bg-white/5 p-4 backdrop-blur-xl"
+      className="panel-cut relative border border-neon-cyan/40 bg-bg-panel/90 p-4"
     >
       <div className="flex items-center justify-between">
         <button
@@ -446,9 +450,6 @@ interface ActiveScreenProps {
   onSyndicateUpdate: (syndicate: Syndicate) => void;
 }
 
-import { type SyndicateRole, SYNDICATE_CREATE_COST_NEON } from '../game/config/economy';
-import { track } from '../utils/analytics';
-
 type MyRole = SyndicateRole;
 
 /** The dashboard — the player's Syndicate up top, the collapsible member roster (with role-gated
@@ -478,11 +479,20 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
         ? 'co-leader'
         : 'member';
 
+  const [isConfirmingLeave, setIsConfirmingLeave] = useState(false);
+
   const handleLeave = async () => {
     if (isLeaving) return;
+    setActionError(null);
     setIsLeaving(true);
-    await leaveSyndicate();
-    onLeft();
+    try {
+      await leaveSyndicate();
+      onLeft();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message.toUpperCase() : 'LEAVE FAILED');
+      setIsLeaving(false);
+      setIsConfirmingLeave(false);
+    }
   };
 
   const handlePromote = async (targetUserId: string) => {
@@ -533,69 +543,61 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
     }
   };
 
+  const roleLabel = myRole === 'leader' ? 'Leader' : myRole === 'co-leader' ? 'Co-Leader' : 'Member';
+  const fillPercent = Math.min(100, (syndicate.membersCount / Math.max(1, syndicate.maxMembers)) * 100);
+
   return (
     <div className="flex flex-col gap-3">
-      <AnimatePresence>
-        {isEarningsInfoOpen &&
-          createPortal(
-          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="panel-cut w-full max-w-sm border border-neutral-700 bg-bg-panel p-6"
+      <RewardsInfoSheet isOpen={isEarningsInfoOpen} myRole={myRole} onClose={() => setIsEarningsInfoOpen(false)} />
+
+      <div className="panel-cut relative border border-amber/40 bg-bg-panel/90 p-4">
+        <div className="flex items-center gap-3">
+          <div className="panel-cut-sm flex h-12 w-12 shrink-0 items-center justify-center border border-amber/60 bg-amber/10 font-display text-xs font-bold tracking-wider text-amber">
+            {syndicate.tag}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-base font-bold uppercase tracking-wide text-neutral-100">
+              {syndicate.name}
+            </p>
+            <p
+              className={`mt-0.5 flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider ${
+                myRole === 'leader' ? 'text-amber' : myRole === 'co-leader' ? 'text-neon-cyan' : 'text-neutral-500'
+              }`}
             >
-              <h3 className="mb-4 flex items-center gap-2 font-display text-base font-semibold uppercase tracking-wide text-neutral-100">
-                <Info className="h-5 w-5" />
-                Night Siege Rewards
-              </h3>
-              <div className="space-y-4 text-sm text-neutral-300">
-                <p>When a Syndicate defeats the Night Siege Boss, members receive a $NEON bounty based on their role:</p>
-                <ul className="space-y-2">
-                  <li className="flex items-center justify-between rounded border border-amber/30 bg-amber/5 px-3 py-2">
-                    <span className="font-bold text-amber">Leader</span>
-                    <span className="font-mono text-amber">250 NEON</span>
-                  </li>
-                  <li className="flex items-center justify-between rounded border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2">
-                    <span className="font-bold text-neon-cyan">Co-Leaders</span>
-                    <span className="font-mono text-neon-cyan">150 NEON</span>
-                  </li>
-                  <li className="flex items-center justify-between rounded border border-neutral-700 bg-white/5 px-3 py-2">
-                    <span className="font-bold text-neutral-300">Members</span>
-                    <span className="font-mono text-neutral-400">75 NEON</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                onClick={() => setIsEarningsInfoOpen(false)}
-                className="mt-6 w-full rounded-lg bg-neon-cyan py-3 font-mono text-sm font-bold uppercase tracking-wider text-black"
-              >
-                Close
-              </button>
-            </motion.div>
-          </div>,
-            document.body,
-          )}
-      </AnimatePresence>
-      <div className="rounded-2xl border border-neon-cyan/30 bg-white/5 p-4 backdrop-blur-xl">
-        <div className="flex items-center justify-between">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-neon-cyan">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2} />
-              <p className="text-[10px] uppercase tracking-wider text-neutral-500">Syndicate</p>
-              <button onClick={() => setIsEarningsInfoOpen(true)} className="ml-1 rounded-full bg-neon-cyan/20 p-0.5 text-neon-cyan hover:bg-neon-cyan/40">
-                <Info className="h-3 w-3" />
-              </button>
-            </div>
-            <p className="truncate font-display text-lg font-bold uppercase tracking-wide text-neon-cyan">
-              [{syndicate.tag}] {syndicate.name}
+              {myRole === 'leader' ? (
+                <Crown className="h-3 w-3" strokeWidth={2.25} />
+              ) : myRole === 'co-leader' ? (
+                <Star className="h-3 w-3" strokeWidth={2.25} />
+              ) : (
+                <Users className="h-3 w-3" strokeWidth={2.25} />
+              )}
+              You: {roleLabel}
             </p>
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-[10px] uppercase tracking-wider text-neutral-500">Members</p>
-            <p className="font-display text-lg font-bold tabular-nums text-neon-cyan">
+          <motion.button
+            type="button"
+            onClick={() => setIsEarningsInfoOpen(true)}
+            whileTap={{ scale: 0.94 }}
+            aria-label="Night Siege rewards"
+            className="panel-cut-sm flex h-9 shrink-0 items-center gap-1.5 border border-neon-cyan/50 bg-neon-cyan/10 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-neon-cyan active:bg-neon-cyan/20"
+          >
+            <Gift className="h-3.5 w-3.5" strokeWidth={2} />
+            Rewards
+          </motion.button>
+        </div>
+
+        <div className="mt-3">
+          <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-neutral-500">
+            <span>Roster</span>
+            <span className="tabular-nums text-neutral-400">
               {syndicate.membersCount}/{syndicate.maxMembers}
-            </p>
+            </span>
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-neutral-800">
+            <div
+              className="h-full origin-left rounded-full bg-amber"
+              style={{ transform: `scaleX(${fillPercent / 100})` }}
+            />
           </div>
         </div>
       </div>
@@ -618,14 +620,52 @@ function ActiveScreen({ syndicate, onLeft, onSyndicateUpdate }: ActiveScreenProp
 
       <NightSiege syndicateId={syndicate.id} myRole={myRole} onDamageLogUpdate={setDamageLog} />
 
-      <button
-        type="button"
-        onClick={handleLeave}
-        disabled={isLeaving}
-        className="self-center text-[10px] uppercase tracking-wider text-neutral-600 underline decoration-dotted underline-offset-2 disabled:opacity-50"
-      >
-        {isLeaving ? 'Leaving...' : 'Leave Syndicate'}
-      </button>
+      <div className="mt-2 flex justify-center">
+        <AnimatePresence mode="wait" initial={false}>
+          {isConfirmingLeave ? (
+            <motion.div
+              key="confirm"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              className="flex items-center gap-2"
+            >
+              <span className="text-xs text-neutral-400">Leave {syndicate.name}?</span>
+              <button
+                type="button"
+                onClick={handleLeave}
+                disabled={isLeaving}
+                className="rounded border border-danger-red/60 bg-danger-red/10 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wide text-danger-red disabled:opacity-50"
+              >
+                {isLeaving ? 'Leaving…' : 'Leave'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsConfirmingLeave(false)}
+                disabled={isLeaving}
+                className="rounded border border-neutral-700 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wide text-neutral-300 disabled:opacity-50"
+              >
+                Stay
+              </button>
+            </motion.div>
+          ) : (
+            <motion.button
+              key="leave"
+              type="button"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              onClick={() => setIsConfirmingLeave(true)}
+              className="flex items-center gap-1.5 px-2 py-1.5 font-mono text-[11px] uppercase tracking-wider text-neutral-600"
+            >
+              <LogOut className="h-3 w-3" strokeWidth={2} />
+              Leave Syndicate
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -666,7 +706,7 @@ function MemberRosterCard({
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="rounded-2xl border border-neutral-800 bg-white/5 backdrop-blur-xl">
+    <div className="panel-cut relative border border-neutral-800 bg-bg-panel/90">
       <button
         type="button"
         onClick={() => setIsOpen((open) => !open)}
@@ -780,5 +820,128 @@ function MemberRosterCard({
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+interface RewardsInfoSheetProps {
+  isOpen: boolean;
+  myRole: MyRole;
+  onClose: () => void;
+}
+
+const REWARD_TIERS: { role: MyRole; label: string; amount: number; className: string }[] = [
+  { role: 'leader', label: 'Leader', amount: NIGHT_SIEGE.REWARD_NEON_LEADER, className: 'border-amber/40 text-amber' },
+  {
+    role: 'co-leader',
+    label: 'Co-Leader',
+    amount: NIGHT_SIEGE.REWARD_NEON_CO_LEADER,
+    className: 'border-neon-cyan/40 text-neon-cyan',
+  },
+  { role: 'member', label: 'Member', amount: NIGHT_SIEGE.REWARD_NEON_MEMBER, className: 'border-neutral-700 text-neutral-300' },
+];
+
+/** How Night Siege pays out, opened from the header's Rewards button. The portal wraps the
+ * AnimatePresence (not the other way round): AnimatePresence only tracks real elements, and a
+ * portal placed inside it was silently dropped — which is why the old info button did nothing.
+ * Amounts come straight from NIGHT_SIEGE, the same numbers the server pays. */
+function RewardsInfoSheet({ isOpen, myRole, onClose }: RewardsInfoSheetProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="rewards-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center"
+          style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Night Siege rewards"
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+            onClick={(event) => event.stopPropagation()}
+            className="panel-cut w-full max-w-sm border border-neutral-700 bg-bg-panel p-5"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-bold uppercase tracking-wide text-neutral-100">
+                Night Siege Rewards
+              </h3>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="-mr-1 flex h-8 w-8 items-center justify-center text-neutral-500"
+              >
+                <X className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </div>
+            <p className="mt-2 text-sm leading-snug text-neutral-400">
+              Bring the Convoy's HP to zero before it escapes ({NIGHT_SIEGE.BOSS_LIFETIME_MS / 3_600_000}h) and every
+              member claims a $NEON bounty by role.
+            </p>
+
+            <ul className="mt-4 flex flex-col gap-2">
+              {REWARD_TIERS.map((tier) => {
+                const isMine = tier.role === myRole;
+                return (
+                  <li
+                    key={tier.role}
+                    className={`flex items-center justify-between rounded-lg border px-3 py-2.5 ${tier.className} ${
+                      isMine ? 'bg-white/[0.06]' : 'bg-black/20'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      {tier.label}
+                      {isMine && (
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-neutral-300">
+                          You
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-mono text-sm tabular-nums">{tier.amount} NEON</span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="mt-4 grid grid-cols-2 gap-2 font-mono text-[11px] text-neutral-500">
+              <div className="rounded-lg border border-neutral-800 bg-black/20 px-3 py-2">
+                <p className="uppercase tracking-wider">Strike window</p>
+                <p className="mt-0.5 text-neutral-300">{NIGHT_SIEGE.TAP_PHASE_SECONDS}s of tapping</p>
+              </div>
+              <div className="rounded-lg border border-neutral-800 bg-black/20 px-3 py-2">
+                <p className="uppercase tracking-wider">Cooldown</p>
+                <p className="mt-0.5 text-neutral-300">every {NIGHT_SIEGE.ATTACK_COOLDOWN_MS / 3_600_000}h</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-5 w-full rounded-lg border border-neon-cyan/60 bg-neon-cyan/10 py-3 font-display text-xs font-bold uppercase tracking-wider text-neon-cyan"
+            >
+              Got it
+            </button>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
   );
 }

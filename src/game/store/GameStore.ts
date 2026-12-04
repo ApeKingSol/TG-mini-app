@@ -179,6 +179,8 @@ interface GameActions {
   /** Admin-only grants, checked server-side (economy.mts 'admin'). */
   adminGrantNeon: (amount: number) => Promise<void>;
   adminGrantScrap: (amount: number) => Promise<void>;
+  /** Admin-only: credits $NEON to another player by Telegram ID (economy.mts 'admin-send-neon'). */
+  adminSendNeon: (targetId: string, amount: number) => Promise<{ newBalance: number }>;
   /** Admin-only: jumps to the next/previous car tier's art/name without touching the economy. */
   adminNextCar: () => Promise<void>;
   adminPrevCar: () => Promise<void>;
@@ -678,6 +680,11 @@ export const useGameStore = create<GameStore>()(
         } catch (err) {
           console.warn('[GameStore] admin grant refused:', err);
         }
+      },
+
+      adminSendNeon: async (targetId, amount) => {
+        const { result } = await callEconomy<{ newBalance: number }>('admin-send-neon', null, { targetId, amount });
+        return result;
       },
 
       adminNextCar: async () => {

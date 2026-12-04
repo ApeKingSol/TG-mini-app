@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { peek, resetBlobs, seed } from './helpers/memoryBlobs';
 import { signInitData } from './helpers/initData';
+import { ADMIN_TELEGRAM_ID } from '../src/game/config/syncFields';
 
 vi.hoisted(() => {
   process.env.TELEGRAM_BOT_TOKEN = '123456:TEST-bot-token';
@@ -66,5 +67,37 @@ describe('/api/economy', () => {
     const res = await call('admin', { op: 'grant-neon', amount: 1000 });
     expect(res.status).toBe(403);
     expect(peek('game-saves', ID).neon).toBe(0);
+  });
+
+  it('admin NEON transfers are refused for anyone but the admin account', async () => {
+    seed('game-saves', '777', { neon: 5, lastSaved: 1 });
+    const res = await call('admin-send-neon', { targetId: '777', amount: 1000 });
+    expect(res.status).toBe(403);
+    expect(peek('game-saves', '777').neon).toBe(5);
+  });
+
+  it('the admin can send NEON to another player by Telegram ID', async () => {
+    const asAdmin = (extra: Record<string, unknown>) =>
+      economy(
+        new Request('http://x/api/economy', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            initData: signInitData(TOKEN, { id: Number(ADMIN_TELEGRAM_ID), first_name: 'Admin' }),
+            action: 'admin-send-neon',
+            ...extra,
+          }),
+        }),
+      );
+    seed('game-saves', '777', { neon: 5, lastSaved: 1 });
+    const res = await asAdmin({ targetId: '777', amount: 250 });
+    expect(res.status).toBe(200);
+    expect((await res.json()).result).toMatchObject({ targetId: '777', amount: 250, newBalance: 255 });
+    expect(peek('game-saves', '777').neon).toBe(255);
+    expect(peek('game-saves', '777').neonHistory[0]).toMatchObject({ label: 'Gift from Admin', amount: 250 });
+
+    expect((await asAdmin({ targetId: '999', amount: 10 })).status).toBe(404);
+    expect((await asAdmin({ targetId: 'abc', amount: 10 })).status).toBe(400);
+    expect((await asAdmin({ targetId: '777', amount: -5 })).status).toBe(400);
   });
 });

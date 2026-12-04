@@ -279,9 +279,36 @@ function AdminPanel() {
   const adminGrantScrap = useGameStore((state) => state.adminGrantScrap);
   const adminNextCar = useGameStore((state) => state.adminNextCar);
   const adminPrevCar = useGameStore((state) => state.adminPrevCar);
+  const adminSendNeon = useGameStore((state) => state.adminSendNeon);
 
   const [neonInput, setNeonInput] = useState('1000');
   const [scrapInput, setScrapInput] = useState('100000');
+  const [sendTargetId, setSendTargetId] = useState('');
+  const [sendAmount, setSendAmount] = useState('100');
+  const [isSending, setIsSending] = useState(false);
+  const [sendStatus, setSendStatus] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const sendTargetValid = /^\d{3,20}$/.test(sendTargetId.trim());
+  const sendAmountValue = Number(sendAmount);
+  const sendAmountValid = Number.isInteger(sendAmountValue) && sendAmountValue > 0;
+
+  const handleSendNeon = async () => {
+    if (!sendTargetValid || !sendAmountValid || isSending) return;
+    setIsSending(true);
+    setSendStatus(null);
+    const targetId = sendTargetId.trim();
+    try {
+      const { newBalance } = await adminSendNeon(targetId, sendAmountValue);
+      setSendStatus({
+        ok: true,
+        message: `Sent ${sendAmountValue.toLocaleString()} NEON to ${targetId} — their balance: ${newBalance.toLocaleString()}`,
+      });
+    } catch (err) {
+      setSendStatus({ ok: false, message: err instanceof Error ? err.message : 'Transfer failed' });
+    } finally {
+      setIsSending(false);
+    }
+  };
 
   const handleGrantNeon = () => {
     const amount = Number(neonInput);
@@ -330,6 +357,47 @@ function AdminPanel() {
         >
           + SCRAP
         </button>
+      </div>
+
+      <div className="mt-4 border-t border-danger-red/20 pt-3">
+        <p className="font-mono text-[11px] uppercase tracking-wider text-neutral-400">Send NEON to a player</p>
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="Telegram ID, e.g. 123456789"
+          value={sendTargetId}
+          onChange={(event) => {
+            setSendTargetId(event.target.value.replace(/[^\d]/g, ''));
+            setSendStatus(null);
+          }}
+          className="mt-2 w-full rounded-lg border border-neutral-700 bg-black/40 px-2.5 py-1.5 font-mono text-xs text-neutral-100 outline-none placeholder:text-neutral-600 focus:border-neon-magenta/60"
+        />
+        <div className="mt-2 flex items-center gap-2">
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={sendAmount}
+            onChange={(event) => {
+              setSendAmount(event.target.value);
+              setSendStatus(null);
+            }}
+            className="w-full rounded-lg border border-neutral-700 bg-black/40 px-2.5 py-1.5 font-mono text-xs text-neon-magenta outline-none focus:border-neon-magenta/60"
+          />
+          <button
+            type="button"
+            onClick={handleSendNeon}
+            disabled={!sendTargetValid || !sendAmountValid || isSending}
+            className="shrink-0 rounded-lg border border-neon-magenta bg-neon-magenta/10 px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-wide text-neon-magenta disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isSending ? 'Sending…' : 'Send'}
+          </button>
+        </div>
+        {sendStatus && (
+          <p className={`mt-2 font-mono text-[11px] ${sendStatus.ok ? 'text-toxic-green' : 'text-danger-red'}`}>
+            {sendStatus.message}
+          </p>
+        )}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2">

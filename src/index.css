@@ -340,6 +340,20 @@ body,
   animation: hit-glow 0.35s ease-out;
 }
 
+/* Night Siege's per-tap camera kick — a few px, over in ~140ms, remounted per hit by key. */
+.siege-cam-shake {
+  animation: siege-cam-shake 0.14s ease-out;
+}
+@keyframes siege-cam-shake {
+  0% { transform: translate(0, 0); }
+  30% { transform: translate(-3px, 2px); }
+  60% { transform: translate(2px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .siege-cam-shake { animation: none; }
+}
+
 /* Night Siege's combat backdrop — background_syndicat.jpg rushing past behind the boss. Same
    "Mirrored Seamless Track" fix as Smuggler's Run's tunnel (see that file's CSS comments for
    the full rationale): two copies of the image side by side, the second mirrored via

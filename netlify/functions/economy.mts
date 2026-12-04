@@ -179,6 +179,26 @@ const ACTIONS: Record<string, Action> = {
   admin,
 };
 
+/** Admin only: credits $NEON straight into another player's save, looked up by their Telegram
+ * user id. A grant, not a debit of the admin's own balance — the target's client picks the new
+ * balance up on its next pull (useCloudSync), and the gift shows in their NEON history. */
+async function adminSendNeon(user: VerifiedTelegramUser, body: ActionBody): Promise<Response> {
+  if (user.id !== ADMIN_TELEGRAM_ID) return jsonResponse({ error: 'Forbidden.' }, 403);
+  const targetId = typeof body.targetId === 'string' ? body.targetId.trim() : String(body.targetId ?? '').trim();
+  if (!/^\d{3,20}$/.test(targetId)) return jsonResponse({ error: 'Enter a numeric Telegram ID.' }, 400);
+  const amount = num(body.amount, NaN);
+  if (!Number.isInteger(amount) || amount <= 0 || amount > 1e12) {
+    return jsonResponse({ error: 'Amount must be a positive whole number.' }, 400);
+  }
+  const outcome = await updateSave(targetId, (record, now) => {
+    if (!record) return fail('No player with that Telegram ID has opened the game yet.', 404);
+    applyNeon(record, amount, 'Gift from Admin', now);
+    return { record, result: { targetId, amount, newBalance: num(record.neon) } };
+  });
+  if (!outcome.ok) return jsonResponse({ error: outcome.error }, outcome.status);
+  return jsonResponse({ result: outcome.result });
+}
+
 async function isInSyndicate(userId: string): Promise<boolean> {
   const membership = getStore({ name: 'syndicate-membership', consistency: 'strong' });
   const syndicateId = await membership.get(userId, { type: 'text' });
@@ -198,6 +218,8 @@ export default async (req: Request) => {
     if (!user) return jsonResponse({ error: 'invalid or missing Telegram initData' }, 401);
 
     const actionName = typeof body.action === 'string' ? body.action : '';
+    // Writes someone else's save, so it can't go through the caller's own updateSave below.
+    if (actionName === 'admin-send-neon') return await adminSendNeon(user, body);
     const action = ACTIONS[actionName];
     if (!action) return jsonResponse({ error: `unknown action: ${actionName}` }, 400);
 

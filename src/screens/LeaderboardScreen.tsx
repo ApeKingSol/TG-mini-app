@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Medal, ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { getTelegramUserId, useGameStore } from '../game/store/GameStore';
 
 interface LeaderboardEntry {
@@ -24,6 +24,28 @@ function getNextSnapshotDate(now: Date = new Date()): Date {
 
 function formatSnapshotDate(date: Date): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** Podium colors for the top three: a flat metal tint on a chamfered plate, the same cut as
+ * the rest of the UI's panels — no medal clip-art. */
+const PODIUM_STYLES: Record<number, string> = {
+  1: 'border-[#f5c542] bg-[#f5c542]/15 text-[#f5c542]',
+  2: 'border-[#c9d1dc] bg-[#c9d1dc]/12 text-[#dfe5ec]',
+  3: 'border-[#d08a4e] bg-[#d08a4e]/15 text-[#e09a5e]',
+};
+
+function RankBadge({ rank }: { rank: number }) {
+  const podium = PODIUM_STYLES[rank];
+  return (
+    <div
+      className={`panel-cut-sm flex h-8 w-9 shrink-0 items-center justify-center border font-mono text-sm font-bold tabular-nums ${
+        podium ?? 'border-neutral-800 bg-black/40 text-neutral-500'
+      }`}
+      aria-label={`Rank ${rank}`}
+    >
+      {rank}
+    </div>
+  );
 }
 
 export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
@@ -65,8 +87,7 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
           <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} />
           Back
         </button>
-        <p className="flex-1 text-center font-display text-sm font-bold uppercase tracking-wide text-neon-cyan flex items-center justify-center gap-1.5">
-          <Trophy className="h-4 w-4" />
+        <p className="flex-1 text-center font-display text-sm font-bold uppercase tracking-wide text-neon-cyan">
           Leaderboard
         </p>
         <span className="w-16" aria-hidden="true" />
@@ -121,18 +142,8 @@ export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
                       : 'border-neutral-800 bg-bg-panel/90'
                 }`}
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/40 font-display font-bold">
-                  {index === 0 ? (
-                    <Medal className="h-5 w-5 text-amber" />
-                  ) : index === 1 ? (
-                    <Medal className="h-5 w-5 text-neutral-300" />
-                  ) : index === 2 ? (
-                    <Medal className="h-5 w-5 text-amber-700" />
-                  ) : (
-                    <span className="font-mono text-xs tabular-nums text-neutral-500">{index + 1}</span>
-                  )}
-                </div>
-                
+                <RankBadge rank={index + 1} />
+
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-neutral-100">
                     {entry.name} {isMe && <span className="text-neon-cyan">(You)</span>}
